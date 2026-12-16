@@ -1,25 +1,69 @@
 /**
- * Shared brand palette and spacing tokens for Makes My Yatra.
+ * Official design tokens extracted from makesmyyatra.com CSS (:root & mobile styles).
  */
 export const COLORS = {
-  primary: '#0F4C81',
-  primaryLight: '#E8F1FA',
-  accent: '#EA580C',
-  accentSoft: '#FFF7ED',
-  accentBorder: '#FDBA74',
-  background: '#F4F7FB',
-  surface: '#FFFFFF',
-  border: '#E2E8F0',
-  textPrimary: '#0F172A',
-  textSecondary: '#475569',
-  textMuted: '#64748B',
-  successBg: '#E6F6EC',
-  successText: '#166534',
-  warningBg: '#FFF2DF',
-  warningText: '#9A3412',
+  // Core CSS :root tokens
+  ink: '#20242c',
+  muted: '#667085',
+  blue: '#2878c8',
+  brightBlue: '#008cff',
+  searchBorder: '#2f6fd0',
+  searchIconRing: '#1b2a4a',
+  blueGradStart: '#53b2fe',
+  blueGradEnd: '#065af3',
+
+  // Gold & cream tokens
+  gold: '#bd922d',
+  goldDark: '#a87b12',
+  goldBorder: '#d4a437',
+  goldBright: '#f5c542',
+  goldSoftBg: '#fffaf0',
+  cream: '#fbf7e9',
+  pillGradStart: '#f8f0d4',
+  pillGradEnd: '#f0e3b3',
+  pillBorder: '#e3d29a',
+  tileGradStart: '#f9f2df',
+  tileGradEnd: '#f2ebd9',
+
+  // Surfaces & borders
+  surface: '#ffffff',
+  background: '#f5f7fa',
+  line: '#e8e8e8',
+  inputBorder: '#cbd5e1',
+  navDark: '#28241e',
+
+  // Status pills from site CSS
+  emeraldBg: '#eaf6f0',
+  emeraldBorder: '#cde9dc',
+  emeraldText: '#278b70',
+  bizBg: '#fde8ec',
+  bizText: '#d6244b',
+
+  // Aliases for readability across screens
+  primary: '#2878c8',
+  primaryLight: '#eaf5ff',
+  accent: '#a87b12',
+  accentSoft: '#fffaf0',
+  accentBorder: '#d4a437',
+  border: '#e8e8e8',
+  textPrimary: '#20242c',
+  textSecondary: '#344054',
+  textMuted: '#667085',
+  successBg: '#eaf6f0',
+  successText: '#278b70',
+  warningBg: '#fffaf0',
+  warningText: '#a87b12',
+};
+
+export const FONTS = {
+  regular: 'PlusJakartaSans_400Regular',
+  medium: 'PlusJakartaSans_500Medium',
+  semiBold: 'PlusJakartaSans_600SemiBold',
+  bold: 'PlusJakartaSans_700Bold',
+  extraBold: 'PlusJakartaSans_800ExtraBold',
 };
 
 export const SPACING = {
   screenPadding: 16,
-  cardRadius: 14,
+  cardRadius: 18,
 };

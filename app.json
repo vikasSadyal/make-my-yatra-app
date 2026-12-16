@@ -14,7 +14,7 @@
     "android": {
       "package": "com.makesmyyatra.app",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#F5E9C3",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -25,7 +25,11 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-router"
+      "expo-router",
+      "./plugins/withWindowsCmakePath",
+      "expo-sqlite",
+      "expo-font",
+      "expo-splash-screen"
     ]
   }
 }

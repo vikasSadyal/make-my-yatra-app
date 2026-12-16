@@ -1,24 +1,36 @@
 import { useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { OfferCardsStrip } from '../../components/OfferCardsStrip';
 import { ScreenShell } from '../../components/ScreenShell';
 import { TravelCard } from '../../components/TravelCard';
-import { COLORS } from '../../constants/theme';
-import { TRAVEL_CATALOG } from '../../data/travelData';
+import { COLORS, FONTS } from '../../constants/theme';
+import {
+  getCachedCatalog,
+  getSavedPackageIds,
+  toggleSavedPackageId,
+} from '../../db/offlineStore';
+import { useNetworkStatus } from '../../hooks/useNetworkStatus';
+import { syncCatalogWithFallback } from '../../services/travelApi';
 
 const CATEGORIES = [
   { id: 'all', label: 'All' },
   { id: 'cabs', label: 'Cabs' },
   { id: 'hotels', label: 'Hotels' },
   { id: 'flights', label: 'Flights' },
+  { id: 'saved', label: 'Saved' },
 ];
 
 /**
- * Filterable catalog of Cabs, Hotels, and Flights with Save/Bookmark toggle.
+ * Filterable catalog with pull-to-refresh sync and SQLite-backed Save persistence.
  */
 export default function PackagesScreen() {
   const params = useLocalSearchParams();
-  const [savedIds, setSavedIds] = useState([]);
+  const { isOnline } = useNetworkStatus();
+  const [catalog, setCatalog] = useState(() => getCachedCatalog().items);
+  const [savedIds, setSavedIds] = useState(() => getSavedPackageIds());
+  const [refreshing, setRefreshing] = useState(false);
+  const [syncMessage, setSyncMessage] = useState('');
 
   const activeCategory =
     typeof params.category === 'string' &&
@@ -30,20 +42,34 @@ export default function PackagesScreen() {
     router.setParams({ category: categoryId });
   };
 
-  const toggleSave = (id) => {
-    setSavedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
+  const handleToggleSave = (id) => {
+    setSavedIds(toggleSavedPackageId(id));
   };
 
-  const filteredItems =
-    activeCategory === 'all'
-      ? TRAVEL_CATALOG
-      : TRAVEL_CATALOG.filter((item) => item.category === activeCategory);
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    const result = await syncCatalogWithFallback(isOnline);
+    setCatalog(result.items);
+    setSyncMessage(
+      result.source === 'offline-cache'
+        ? 'Showing saved phone catalog'
+        : `Updated at ${result.lastSyncedAt}`
+    );
+    setRefreshing(false);
+  };
+
+  const filteredItems = catalog.filter((item) => {
+    if (activeCategory === 'all') return true;
+    if (activeCategory === 'saved') return savedIds.includes(item.id);
+    return item.category === activeCategory;
+  });
 
   return (
-    <ScreenShell>
-      {/* Category Filter Chips */}
+    <ScreenShell refreshing={refreshing} onRefresh={handleRefresh}>
+      <Text style={styles.offersTitle}>Active Website Offers</Text>
+      <OfferCardsStrip />
+
+      {/* Category Filter Chips matching .mmy-tab & .mmy-tab.act */}
       <View style={styles.chipRow}>
         {CATEGORIES.map((category) => {
           const isSelected = activeCategory === category.id;
@@ -64,50 +90,71 @@ export default function PackagesScreen() {
       </View>
 
       <Text style={styles.summaryText}>
-        Showing {filteredItems.length} options • {savedIds.length} saved
+        {filteredItems.length} options • {savedIds.length} saved
+        {syncMessage ? ` • ${syncMessage}` : ' • Pull down to refresh'}
       </Text>
 
-      {filteredItems.map((item) => (
-        <TravelCard
-          key={item.id}
-          item={item}
-          isSaved={savedIds.includes(item.id)}
-          onToggleSave={toggleSave}
-        />
-      ))}
+      {filteredItems.length === 0 ? (
+        <Text style={styles.emptyText}>
+          No saved packages yet. Tap Save on any cab, hotel, or flight to keep
+          it handy.
+        </Text>
+      ) : (
+        filteredItems.map((item) => (
+          <TravelCard
+            key={item.id}
+            item={item}
+            isSaved={savedIds.includes(item.id)}
+            onToggleSave={handleToggleSave}
+          />
+        ))
+      )}
     </ScreenShell>
   );
 }
 
 const styles = StyleSheet.create({
+  offersTitle: {
+    fontFamily: FONTS.extraBold,
+    fontSize: 15,
+    color: COLORS.ink,
+  },
   chipRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 6,
   },
   chip: {
     flex: 1,
     backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: COLORS.line,
     borderRadius: 10,
-    paddingVertical: 10,
+    paddingVertical: 9,
     alignItems: 'center',
   },
   chipActive: {
-    backgroundColor: COLORS.primary,
-    borderColor: COLORS.primary,
+    backgroundColor: COLORS.goldSoftBg,
+    borderWidth: 1.5,
+    borderColor: COLORS.goldBorder,
   },
   chipText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: COLORS.textSecondary,
+    fontFamily: FONTS.semiBold,
+    fontSize: 12,
+    color: COLORS.muted,
   },
   chipTextActive: {
-    color: '#FFFFFF',
+    fontFamily: FONTS.extraBold,
+    color: COLORS.goldDark,
   },
   summaryText: {
+    fontFamily: FONTS.semiBold,
     fontSize: 12,
-    fontWeight: '600',
-    color: COLORS.textMuted,
+    color: COLORS.muted,
+  },
+  emptyText: {
+    fontFamily: FONTS.regular,
+    fontSize: 13,
+    color: COLORS.muted,
+    paddingVertical: 14,
   },
 });
