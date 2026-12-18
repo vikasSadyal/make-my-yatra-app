@@ -1,9 +1,10 @@
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { COLORS, SPACING } from '../constants/theme';
+import { SPACING } from '../constants/theme';
+import { useTheme } from '../hooks/useTheme';
 
 /**
- * Shared safe-area screen wrapper with optional pull-to-refresh support.
+ * Shared safe-area screen wrapper with dynamic theme background and pull-to-refresh.
  */
 export function ScreenShell({
   children,
@@ -11,9 +12,11 @@ export function ScreenShell({
   refreshing = false,
   onRefresh,
 }) {
+  const { colors } = useTheme();
+
   return (
     <SafeAreaView
-      style={styles.safeArea}
+      style={[styles.safeArea, { backgroundColor: colors.surface }]}
       edges={topSafe ? ['top', 'left', 'right'] : ['left', 'right']}
     >
       <ScrollView
@@ -24,8 +27,8 @@ export function ScreenShell({
             <RefreshControl
               refreshing={refreshing}
               onRefresh={onRefresh}
-              tintColor={COLORS.blue}
-              colors={[COLORS.blue]}
+              tintColor={colors.blue}
+              colors={[colors.blue]}
             />
           ) : undefined
         }
@@ -39,7 +42,6 @@ export function ScreenShell({
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: COLORS.surface,
   },
   content: {
     padding: SPACING.screenPadding,

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Animated, Dimensions, Easing, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS } from '../constants/theme';
+import { useTheme } from '../hooks/useTheme';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const TOP_PILL_SKELETONS = [0, 1, 2, 3];
@@ -10,7 +11,13 @@ const GRID_SKELETONS = Array.from({ length: 12 }, (_, idx) => idx);
 /**
  * Reusable shimmering block using a native-driver horizontal gradient sweep.
  */
-function ShimmerBlock({ style, shimmerX, baseColor = '#dce4ef', children }) {
+function ShimmerBlock({
+  style,
+  shimmerX,
+  baseColor = '#dce4ef',
+  highlightColor = 'rgba(255,255,255,0.78)',
+  children,
+}) {
   return (
     <View style={[styles.shimmerWrap, { backgroundColor: baseColor }, style]}>
       {children}
@@ -22,11 +29,7 @@ function ShimmerBlock({ style, shimmerX, baseColor = '#dce4ef', children }) {
         ]}
       >
         <LinearGradient
-          colors={[
-            'rgba(255,255,255,0)',
-            'rgba(255,255,255,0.78)',
-            'rgba(255,255,255,0)',
-          ]}
+          colors={['rgba(255,255,255,0)', highlightColor, 'rgba(255,255,255,0)']}
           start={{ x: 0, y: 0.5 }}
           end={{ x: 1, y: 0.5 }}
           style={styles.shimmerGradient}
@@ -39,8 +42,12 @@ function ShimmerBlock({ style, shimmerX, baseColor = '#dce4ef', children }) {
 /**
  * Shimmering loading skeleton mirroring the makesmyyatra.com mobile layout.
  */
-export function WebsiteSkeleton({ variant = 'home', backgroundColor = COLORS.surface }) {
+export function WebsiteSkeleton({ variant = 'home', backgroundColor }) {
+  const { isDark, colors } = useTheme();
   const [shimmerProgress] = useState(() => new Animated.Value(0));
+  const resolvedBg = backgroundColor || colors.surface;
+  const base = colors.skeletonBase;
+  const highlight = colors.skeletonHighlight;
 
   useEffect(() => {
     const loop = Animated.loop(
@@ -111,51 +118,91 @@ export function WebsiteSkeleton({ variant = 'home', backgroundColor = COLORS.sur
 
   if (variant === 'page') {
     return (
-      <View style={[styles.container, { backgroundColor }]}>
+      <View style={[styles.container, { backgroundColor: resolvedBg }]}>
         <ShimmerBlock
           shimmerX={shimmerX}
-          baseColor="#dfe6f2"
+          baseColor={base}
+          highlightColor={highlight}
           style={styles.pageHero}
         />
-        <View style={styles.pageSearchCard}>
-          <ShimmerBlock shimmerX={shimmerX} style={styles.pageInputLine} />
-          <ShimmerBlock shimmerX={shimmerX} style={styles.pageInputLine} />
+        <View
+          style={[
+            styles.pageSearchCard,
+            { backgroundColor: colors.card, borderColor: colors.line },
+          ]}
+        >
           <ShimmerBlock
             shimmerX={shimmerX}
-            baseColor="#c9defb"
+            baseColor={base}
+            highlightColor={highlight}
+            style={styles.pageInputLine}
+          />
+          <ShimmerBlock
+            shimmerX={shimmerX}
+            baseColor={base}
+            highlightColor={highlight}
+            style={styles.pageInputLine}
+          />
+          <ShimmerBlock
+            shimmerX={shimmerX}
+            baseColor={isDark ? colors.primaryBorder : '#c9defb'}
+            highlightColor={highlight}
             style={styles.pageBtnLine}
           />
         </View>
-        <ShimmerBlock shimmerX={shimmerX} style={styles.pageListCard} />
-        <ShimmerBlock shimmerX={shimmerX} style={styles.pageListCard} />
+        <ShimmerBlock
+          shimmerX={shimmerX}
+          baseColor={base}
+          highlightColor={highlight}
+          style={styles.pageListCard}
+        />
+        <ShimmerBlock
+          shimmerX={shimmerX}
+          baseColor={base}
+          highlightColor={highlight}
+          style={styles.pageListCard}
+        />
       </View>
     );
   }
 
   return (
-    <View style={[styles.container, { backgroundColor }]}>
+    <View style={[styles.container, { backgroundColor: resolvedBg }]}>
       {/* Top support strip */}
-      <ShimmerBlock shimmerX={shimmerX} style={styles.supportBar} />
+      <ShimmerBlock
+        shimmerX={shimmerX}
+        baseColor={base}
+        highlightColor={highlight}
+        style={styles.supportBar}
+      />
 
       {/* Mobile header row */}
       <View style={styles.headerRow}>
         <View style={styles.headerLeft}>
-          <ShimmerBlock shimmerX={shimmerX} style={styles.menuSkeleton} />
           <ShimmerBlock
             shimmerX={shimmerX}
-            baseColor="#f3e6be"
+            baseColor={base}
+            highlightColor={highlight}
+            style={styles.menuSkeleton}
+          />
+          <ShimmerBlock
+            shimmerX={shimmerX}
+            baseColor={colors.skeletonGold}
+            highlightColor={highlight}
             style={styles.mmyPillSkeleton}
           />
         </View>
         <View style={styles.headerRight}>
           <ShimmerBlock
             shimmerX={shimmerX}
-            baseColor="#d7e6fb"
+            baseColor={isDark ? colors.primaryLight : '#d7e6fb'}
+            highlightColor={highlight}
             style={styles.actionSkeletonWide}
           />
           <ShimmerBlock
             shimmerX={shimmerX}
-            baseColor="#fadadd"
+            baseColor={isDark ? colors.bizBg : '#fadadd'}
+            highlightColor={highlight}
             style={styles.actionSkeletonPill}
           />
         </View>

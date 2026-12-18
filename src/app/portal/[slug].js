@@ -9,6 +9,7 @@ import { ScreenShell } from '../../components/ScreenShell';
 import { COLORS, FONTS, SPACING } from '../../constants/theme';
 import { COMPANY_INFO, PORTAL_PAGES } from '../../data/travelData';
 import { useNetworkStatus } from '../../hooks/useNetworkStatus';
+import { useTheme } from '../../hooks/useTheme';
 
 /**
  * Portal & policy screen loading live makesmyyatra.com pages when online,
@@ -17,6 +18,7 @@ import { useNetworkStatus } from '../../hooks/useNetworkStatus';
 export default function PortalPageScreen() {
   const { slug } = useLocalSearchParams();
   const { isOnline } = useNetworkStatus();
+  const { colors } = useTheme();
   const [liveFailed, setLiveFailed] = useState(false);
   const page = typeof slug === 'string' ? PORTAL_PAGES[slug] : null;
 
@@ -44,11 +46,13 @@ export default function PortalPageScreen() {
 
   if (isOnline && !liveFailed) {
     return (
-      <SafeAreaView style={styles.liveContainer} edges={['left', 'right', 'bottom']}>
+      <SafeAreaView
+        style={[styles.liveContainer, { backgroundColor: colors.surface }]}
+        edges={['left', 'right', 'bottom']}
+      >
         <Stack.Screen options={{ title: page.title }} />
         <LiveWebsiteView
           url={page.url}
-          loadingText={`Loading ${page.title}…`}
           onErrorFallback={() => setLiveFailed(true)}
         />
       </SafeAreaView>
@@ -59,9 +63,16 @@ export default function PortalPageScreen() {
     <ScreenShell>
       <Stack.Screen options={{ title: page.title }} />
 
-      <View style={styles.card}>
-        <Text style={styles.title}>{page.title}</Text>
-        <Text style={styles.subtitle}>{page.subtitle}</Text>
+      <View
+        style={[
+          styles.card,
+          { backgroundColor: colors.card, borderColor: colors.line },
+        ]}
+      >
+        <Text style={[styles.title, { color: colors.ink }]}>{page.title}</Text>
+        <Text style={[styles.subtitle, { color: colors.goldDark }]}>
+          {page.subtitle}
+        </Text>
 
         <View style={styles.listBox}>
           {page.highlights.map((point) => (
@@ -69,17 +80,19 @@ export default function PortalPageScreen() {
               <Ionicons
                 name="checkmark-circle"
                 size={16}
-                color={COLORS.emeraldText}
+                color={colors.emeraldText}
                 style={styles.pointIcon}
               />
-              <Text style={styles.pointText}>{point}</Text>
+              <Text style={[styles.pointText, { color: colors.textSecondary }]}>
+                {point}
+              </Text>
             </View>
           ))}
         </View>
 
         <Pressable
           onPress={() => Linking.openURL(`tel:${COMPANY_INFO.phone}`)}
-          style={styles.callBtn}
+          style={[styles.callBtn, { backgroundColor: colors.blue }]}
         >
           <Text style={styles.callBtnText}>Call {COMPANY_INFO.phone}</Text>
         </Pressable>

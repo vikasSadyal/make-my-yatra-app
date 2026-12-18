@@ -12,6 +12,7 @@ import {
 import { WebView } from 'react-native-webview';
 import { COLORS, FONTS } from '../constants/theme';
 import { COMPANY_INFO } from '../data/travelData';
+import { useTheme } from '../hooks/useTheme';
 import { WebsiteSkeleton } from './WebsiteSkeleton';
 
 const EXTERNAL_SCHEMES = [
@@ -59,12 +60,14 @@ function stripHash(rawUrl) {
  */
 export function LiveWebsiteView({
   url,
-  loadingBg = COLORS.surface,
+  loadingBg,
   skeletonVariant,
   extraInjectedJs = '',
   handleHardwareBack = true,
   onErrorFallback,
 }) {
+  const { colors } = useTheme();
+  const resolvedBg = loadingBg || colors.surface;
   const initialVariant =
     skeletonVariant || (url.includes('/flights') ? 'flights' : 'page');
   const webViewRef = useRef(null);
@@ -249,19 +252,37 @@ export function LiveWebsiteView({
 
   if (hasError) {
     return (
-      <View style={styles.errorWrap}>
-        <Text style={styles.errorTitle}>Weak or Offline Connection</Text>
-        <Text style={styles.errorText}>
+      <View style={[styles.errorWrap, { backgroundColor: colors.surface }]}>
+        <Text style={[styles.errorTitle, { color: colors.ink }]}>
+          Weak or Offline Connection
+        </Text>
+        <Text style={[styles.errorText, { color: colors.muted }]}>
           Unable to load the live page right now. You can retry, switch to
           saved offline details, or call 24×7 support.
         </Text>
         <View style={styles.errorActions}>
-          <Pressable onPress={handleRetry} style={styles.retryBtn}>
+          <Pressable
+            onPress={handleRetry}
+            style={[styles.retryBtn, { backgroundColor: colors.blue }]}
+          >
             <Text style={styles.retryBtnText}>Retry</Text>
           </Pressable>
           {onErrorFallback ? (
-            <Pressable onPress={onErrorFallback} style={styles.offlineBtn}>
-              <Text style={styles.offlineBtnText}>Use Offline Mode</Text>
+            <Pressable
+              onPress={onErrorFallback}
+              style={[
+                styles.offlineBtn,
+                {
+                  backgroundColor: colors.goldSoftBg,
+                  borderColor: colors.goldBorder,
+                },
+              ]}
+            >
+              <Text
+                style={[styles.offlineBtnText, { color: colors.goldDark }]}
+              >
+                Use Offline Mode
+              </Text>
             </Pressable>
           ) : null}
         </View>
@@ -269,7 +290,7 @@ export function LiveWebsiteView({
           onPress={() => Linking.openURL(`tel:${COMPANY_INFO.phone}`)}
           style={styles.callLink}
         >
-          <Text style={styles.callLinkText}>
+          <Text style={[styles.callLinkText, { color: colors.blue }]}>
             Call 24×7 Support: {COMPANY_INFO.phone}
           </Text>
         </Pressable>
@@ -278,7 +299,7 @@ export function LiveWebsiteView({
   }
 
   return (
-    <View style={[styles.container, { backgroundColor: loadingBg }]}>
+    <View style={[styles.container, { backgroundColor: resolvedBg }]}>
       <WebView
         ref={webViewRef}
         source={{ uri: url }}
@@ -335,24 +356,47 @@ export function LiveWebsiteView({
           pointerEvents={isSlowNetwork ? 'box-none' : 'none'}
           style={[
             styles.skeletonOverlay,
-            { opacity: skeletonOpacity, backgroundColor: loadingBg },
+            { opacity: skeletonOpacity, backgroundColor: resolvedBg },
           ]}
         >
-          <WebsiteSkeleton variant={activeVariant} backgroundColor={loadingBg} />
+          <WebsiteSkeleton variant={activeVariant} backgroundColor={resolvedBg} />
           {isSlowNetwork ? (
-            <View style={styles.slowBanner}>
-              <Text style={styles.slowTitle}>Slow network detected…</Text>
+            <View
+              style={[
+                styles.slowBanner,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.goldBorder,
+                },
+              ]}
+            >
+              <Text style={[styles.slowTitle, { color: colors.ink }]}>
+                Slow network detected…
+              </Text>
               <View style={styles.slowActions}>
                 {onErrorFallback ? (
-                  <Pressable onPress={onErrorFallback} style={styles.slowBtn}>
+                  <Pressable
+                    onPress={onErrorFallback}
+                    style={[styles.slowBtn, { backgroundColor: colors.blue }]}
+                  >
                     <Text style={styles.slowBtnText}>Use Offline View</Text>
                   </Pressable>
                 ) : null}
                 <Pressable
                   onPress={() => Linking.openURL(`tel:${COMPANY_INFO.phone}`)}
-                  style={styles.slowCallBtn}
+                  style={[
+                    styles.slowCallBtn,
+                    {
+                      backgroundColor: colors.goldSoftBg,
+                      borderColor: colors.goldBorder,
+                    },
+                  ]}
                 >
-                  <Text style={styles.slowCallText}>Call Support</Text>
+                  <Text
+                    style={[styles.slowCallText, { color: colors.goldDark }]}
+                  >
+                    Call Support
+                  </Text>
                 </Pressable>
               </View>
             </View>

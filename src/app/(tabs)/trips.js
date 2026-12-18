@@ -5,44 +5,74 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ScreenShell } from '../../components/ScreenShell';
 import { COLORS, FONTS, SPACING } from '../../constants/theme';
 import { COMPANY_INFO } from '../../data/travelData';
-import { getCachedBookings, syncPendingInquiries } from '../../db/offlineStore';
+import {
+  getCachedBookings,
+  removeOfflineBooking,
+  syncPendingInquiries,
+} from '../../db/offlineStore';
+import { useCustomerAuth } from '../../hooks/useCustomerAuth';
 import { useNetworkStatus } from '../../hooks/useNetworkStatus';
+import { useTheme } from '../../hooks/useTheme';
+import { tapLight } from '../../utils/haptics';
 
 /**
- * Displays confirmed and queued bookings from SQLite.
+ * Displays trips for the currently signed-in customer, requiring login first.
  */
 export default function TripsScreen() {
   const { isOnline, syncVersion } = useNetworkStatus();
-  const [bookings, setBookings] = useState(() => getCachedBookings());
+  const { colors } = useTheme();
+  const { user, isSignedIn } = useCustomerAuth();
+  const ownerKey = isSignedIn
+    ? user?.username || user?.email || user?.id || ''
+    : '';
+
+  const [bookings, setBookings] = useState(() => getCachedBookings(ownerKey));
   const [refreshing, setRefreshing] = useState(false);
   const [lastSyncVersion, setLastSyncVersion] = useState(syncVersion);
+  const [lastOwnerKey, setLastOwnerKey] = useState(ownerKey);
 
   const reloadBookings = useCallback(() => {
-    setBookings(getCachedBookings());
-  }, []);
+    setBookings(getCachedBookings(ownerKey));
+  }, [ownerKey]);
 
   useFocusEffect(reloadBookings);
 
-  if (lastSyncVersion !== syncVersion) {
+  if (lastSyncVersion !== syncVersion || lastOwnerKey !== ownerKey) {
     setLastSyncVersion(syncVersion);
-    setBookings(getCachedBookings());
+    setLastOwnerKey(ownerKey);
+    setBookings(getCachedBookings(ownerKey));
   }
 
   const handleRefresh = () => {
     setRefreshing(true);
-    if (isOnline) {
+    if (isOnline && isSignedIn) {
       syncPendingInquiries();
     }
     reloadBookings();
     setRefreshing(false);
   };
 
+  const handleDeleteLocalBooking = (bookingId) => {
+    tapLight();
+    setBookings(removeOfflineBooking(bookingId, ownerKey));
+  };
+
   return (
     <ScreenShell refreshing={refreshing} onRefresh={handleRefresh}>
-      <View style={styles.liveCard}>
+      <View
+        style={[
+          styles.liveCard,
+          {
+            backgroundColor: colors.primaryLight,
+            borderColor: colors.primaryBorder,
+          },
+        ]}
+      >
         <View style={styles.liveTextWrap}>
-          <Text style={styles.liveTitle}>Saved Offline & Live Tracking</Text>
-          <Text style={styles.liveSub}>
+          <Text style={[styles.liveTitle, { color: colors.ink }]}>
+            Saved Offline &amp; Live Tracking
+          </Text>
+          <Text style={[styles.liveSub, { color: colors.textSecondary }]}>
             {isOnline
               ? 'View your cached bookings below or track live PNR status online.'
               : 'Offline mode: showing bookings saved on your phone.'}
@@ -55,28 +85,87 @@ export default function TripsScreen() {
               params: { slug: 'track-booking' },
             })
           }
-          style={[styles.liveBtn, !isOnline && styles.liveBtnMuted]}
+          style={[
+            styles.liveBtn,
+            { backgroundColor: colors.blue },
+            !isOnline && {
+              backgroundColor: colors.card,
+              borderColor: colors.line,
+              borderWidth: 1,
+            },
+          ]}
         >
           <Ionicons
             name="globe-outline"
             size={15}
-            color={isOnline ? '#FFFFFF' : COLORS.muted}
+            color={isOnline ? '#FFFFFF' : colors.muted}
           />
           <Text
-            style={[styles.liveBtnText, !isOnline && styles.liveBtnTextMuted]}
+            style={[
+              styles.liveBtnText,
+              !isOnline && { color: colors.muted },
+            ]}
           >
             Track Live
           </Text>
         </Pressable>
       </View>
 
-      {bookings.length === 0 ? (
-        <View style={styles.emptyCard}>
-          <View style={styles.emptyIconCircle}>
-            <Ionicons name="briefcase-outline" size={28} color={COLORS.blue} />
+      {!isSignedIn ? (
+        <View
+          style={[
+            styles.emptyCard,
+            { backgroundColor: colors.card, borderColor: colors.line },
+          ]}
+        >
+          <View
+            style={[
+              styles.emptyIconCircle,
+              { backgroundColor: colors.primaryLight },
+            ]}
+          >
+            <Ionicons
+              name="person-circle-outline"
+              size={30}
+              color={colors.blue}
+            />
           </View>
-          <Text style={styles.emptyTitle}>No trips booked yet</Text>
-          <Text style={styles.emptySub}>
+          <Text style={[styles.emptyTitle, { color: colors.ink }]}>
+            Sign in to view your trips
+          </Text>
+          <Text style={[styles.emptySub, { color: colors.muted }]}>
+            Log in with your Makes My Yatra account to see your booked and saved
+            trips. You can also track any booking ID online above.
+          </Text>
+          <Pressable
+            onPress={() => {
+              tapLight();
+              router.push('/login');
+            }}
+            style={[styles.emptyBtn, { backgroundColor: colors.blue }]}
+          >
+            <Text style={styles.emptyBtnText}>Sign In / Create Account</Text>
+          </Pressable>
+        </View>
+      ) : bookings.length === 0 ? (
+        <View
+          style={[
+            styles.emptyCard,
+            { backgroundColor: colors.card, borderColor: colors.line },
+          ]}
+        >
+          <View
+            style={[
+              styles.emptyIconCircle,
+              { backgroundColor: colors.primaryLight },
+            ]}
+          >
+            <Ionicons name="briefcase-outline" size={28} color={colors.blue} />
+          </View>
+          <Text style={[styles.emptyTitle, { color: colors.ink }]}>
+            No trips booked yet
+          </Text>
+          <Text style={[styles.emptySub, { color: colors.muted }]}>
             Your confirmed bookings and offline e-tickets will appear here once
             you book a cab, hotel, or package.
           </Text>
@@ -84,30 +173,48 @@ export default function TripsScreen() {
             onPress={() =>
               router.push({ pathname: '/packages', params: { category: 'all' } })
             }
-            style={styles.emptyBtn}
+            style={[styles.emptyBtn, { backgroundColor: colors.blue }]}
           >
-            <Text style={styles.emptyBtnText}>Explore Offers & Packages</Text>
+            <Text style={styles.emptyBtnText}>Explore Offers &amp; Packages</Text>
           </Pressable>
         </View>
       ) : (
         bookings.map((booking) => {
           const isPending = booking.status === 'Pending Sync';
           return (
-            <View key={booking.id} style={styles.bookingCard}>
+            <View
+              key={booking.id}
+              style={[
+                styles.bookingCard,
+                { backgroundColor: colors.card, borderColor: colors.line },
+              ]}
+            >
               <View style={styles.headerRow}>
-                <Text style={styles.typeLabel}>{booking.type}</Text>
+                <Text style={[styles.typeLabel, { color: colors.blue }]}>
+                  {booking.type}
+                </Text>
                 <View
                   style={[
                     styles.statusPill,
-                    isPending ? styles.statusPending : styles.statusConfirmed,
+                    isPending
+                      ? {
+                          backgroundColor: colors.goldSoftBg,
+                          borderColor: colors.goldBorder,
+                        }
+                      : {
+                          backgroundColor: colors.emeraldBg,
+                          borderColor: colors.emeraldBorder,
+                        },
                   ]}
                 >
                   <Text
                     style={[
                       styles.statusText,
-                      isPending
-                        ? styles.statusTextPending
-                        : styles.statusTextConfirmed,
+                      {
+                        color: isPending
+                          ? colors.goldDark
+                          : colors.emeraldText,
+                      },
                     ]}
                   >
                     {booking.status}
@@ -115,23 +222,63 @@ export default function TripsScreen() {
                 </View>
               </View>
 
-              <Text style={styles.bookingTitle}>{booking.title}</Text>
-              <Text style={styles.bookingDate}>{booking.date}</Text>
+              <Text style={[styles.bookingTitle, { color: colors.ink }]}>
+                {booking.title}
+              </Text>
+              <Text style={[styles.bookingDate, { color: colors.muted }]}>
+                {booking.date}
+              </Text>
 
-              <View style={styles.detailBox}>
-                <Text style={styles.detailText}>{booking.details}</Text>
-                <Text style={styles.detailText}>{booking.location}</Text>
-                <Text style={styles.paidText}>{booking.paidStatus}</Text>
+              <View
+                style={[styles.detailBox, { backgroundColor: colors.background }]}
+              >
+                <Text style={[styles.detailText, { color: colors.textSecondary }]}>
+                  {booking.details}
+                </Text>
+                <Text style={[styles.detailText, { color: colors.textSecondary }]}>
+                  {booking.location}
+                </Text>
+                <Text style={[styles.paidText, { color: colors.emeraldText }]}>
+                  {booking.paidStatus}
+                </Text>
               </View>
 
               <View style={styles.footerRow}>
-                <Text style={styles.bookingId}>Booking ID: {booking.id}</Text>
-                <Pressable
-                  onPress={() => Linking.openURL(`tel:${COMPANY_INFO.phone}`)}
-                  style={styles.helpButton}
-                >
-                  <Text style={styles.helpButtonText}>Call Support</Text>
-                </Pressable>
+                <Text style={[styles.bookingId, { color: colors.muted }]}>
+                  Booking ID: {booking.id}
+                </Text>
+                <View style={styles.footerActions}>
+                  <Pressable
+                    onPress={() => handleDeleteLocalBooking(booking.id)}
+                    style={[
+                      styles.deleteButton,
+                      {
+                        backgroundColor: colors.bizBg,
+                        borderColor: colors.bizText,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name="trash-outline"
+                      size={13}
+                      color={colors.bizText}
+                    />
+                  </Pressable>
+                  <Pressable
+                    onPress={() => Linking.openURL(`tel:${COMPANY_INFO.phone}`)}
+                    style={[
+                      styles.helpButton,
+                      {
+                        backgroundColor: colors.primaryLight,
+                        borderColor: colors.primaryBorder,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.helpButtonText, { color: colors.blue }]}>
+                      Call Support
+                    </Text>
+                  </Pressable>
+                </View>
               </View>
             </View>
           );
@@ -319,6 +466,17 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.semiBold,
     fontSize: 12,
     color: COLORS.muted,
+  },
+  footerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  deleteButton: {
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
   },
   helpButton: {
     paddingHorizontal: 10,

@@ -1,3 +1,4 @@
+import * as Updates from 'expo-updates';
 import { TRAVEL_CATALOG } from '../data/travelData';
 import {
   getCachedCatalog,
@@ -56,4 +57,80 @@ export async function syncCatalogWithFallback(isOnline) {
       source: 'local-cache',
     };
   }
+}
+
+function compareVersions(a, b) {
+  const pa = String(a || '0').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || '0').split('.').map((n) => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i += 1) {
+    const va = pa[i] || 0;
+    const vb = pb[i] || 0;
+    if (va > vb) return 1;
+    if (va < vb) return -1;
+  }
+  return 0;
+}
+
+/**
+ * Checks OTA updates (in production EAS builds) and optional backend version API
+ * to report whether the app is up to date.
+ */
+export async function checkAppUpdateStatus(currentVersion, isOnline) {
+  if (!isOnline) {
+    return {
+      status: 'offline',
+      currentVersion,
+      message: 'Connect to internet to check for app updates.',
+    };
+  }
+
+  if (!__DEV__ && Updates.isEnabled) {
+    try {
+      const ota = await Updates.checkForUpdateAsync();
+      if (ota.isAvailable) {
+        return {
+          status: 'ota-available',
+          currentVersion,
+          message: 'A new app update is ready to install.',
+        };
+      }
+    } catch {
+      // Continue cleanly to API version check or up-to-date state
+    }
+  }
+
+  try {
+    const data = await fetchJsonWithTimeout(`${API_BASE_URL}/app-version/`);
+    if (
+      data?.latestVersion &&
+      compareVersions(data.latestVersion, currentVersion) > 0
+    ) {
+      return {
+        status: 'store-available',
+        currentVersion,
+        latestVersion: String(data.latestVersion),
+        updateUrl: data.updateUrl || 'https://makesmyyatra.com/',
+        message: `Update available: v${data.latestVersion}`,
+      };
+    }
+  } catch {
+    // Endpoint optional until backend provides /api/app-version/
+  }
+
+  return {
+    status: 'up-to-date',
+    currentVersion,
+    message: `App is up to date (v${currentVersion}).`,
+  };
+}
+
+/**
+ * Downloads and applies an available Expo OTA update.
+ */
+export async function applyOtaUpdate() {
+  if (__DEV__ || !Updates.isEnabled) return false;
+  await Updates.fetchUpdateAsync();
+  await Updates.reloadAsync();
+  return true;
 }

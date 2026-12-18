@@ -13,13 +13,18 @@ import { COLORS, FONTS, SPACING } from '../../constants/theme';
 import { CANCELLATION_RULES, COMPANY_INFO } from '../../data/travelData';
 import { addInquiry, getInquiries } from '../../db/offlineStore';
 import { useNetworkStatus } from '../../hooks/useNetworkStatus';
+import { useTheme } from '../../hooks/useTheme';
+import { useTravelerProfile } from '../../hooks/useTravelerProfile';
+import { notifySuccess, notifyWarning } from '../../utils/haptics';
 
 /**
  * Customer helpline, callback inquiry form, and refund policies.
  */
 export default function SupportScreen() {
   const { isOnline, syncVersion } = useNetworkStatus();
-  const [customerName, setCustomerName] = useState('');
+  const { colors } = useTheme();
+  const { profile, updateProfile } = useTravelerProfile();
+  const [customerName, setCustomerName] = useState(() => profile.name);
   const [routeNote, setRouteNote] = useState('');
   const [submittedNote, setSubmittedNote] = useState('');
   const [inquiryState, setInquiryState] = useState(() => ({
@@ -35,27 +40,40 @@ export default function SupportScreen() {
     const cleanRoute = routeNote.trim();
 
     if (!cleanName || !cleanRoute) {
+      notifyWarning();
       setSubmittedNote('Please enter both your name and trip details.');
       return;
     }
 
+    if (!profile.name) {
+      updateProfile({ name: cleanName });
+    }
     const result = addInquiry(cleanName, cleanRoute, isOnline);
+    notifySuccess();
     setInquiryState({ version: syncVersion, items: result.items });
     setSubmittedNote(
       result.status === 'Synced'
         ? `Sent & saved for ${cleanName}.`
         : `Saved for ${cleanName}. Will auto-sync when connected!`
     );
-    setCustomerName('');
     setRouteNote('');
   };
 
   return (
     <ScreenShell>
       {/* Direct Contact Card */}
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>24×7 Travel Support</Text>
-        <Text style={styles.cardSub}>{COMPANY_INFO.headquarters}</Text>
+      <View
+        style={[
+          styles.card,
+          { backgroundColor: colors.card, borderColor: colors.line },
+        ]}
+      >
+        <Text style={[styles.cardTitle, { color: colors.ink }]}>
+          24×7 Travel Support
+        </Text>
+        <Text style={[styles.cardSub, { color: colors.muted }]}>
+          {COMPANY_INFO.headquarters}
+        </Text>
 
         <View style={styles.buttonRow}>
           <Pressable
@@ -75,34 +93,67 @@ export default function SupportScreen() {
             onPress={() =>
               Linking.openURL(`mailto:${COMPANY_INFO.helpdeskEmail}`)
             }
-            style={styles.secondaryButton}
+            style={[
+              styles.secondaryButton,
+              {
+                backgroundColor: colors.goldSoftBg,
+                borderColor: colors.goldBorder,
+              },
+            ]}
           >
-            <Text style={styles.secondaryButtonText}>Email Helpdesk</Text>
+            <Text
+              style={[styles.secondaryButtonText, { color: colors.goldDark }]}
+            >
+              Email Helpdesk
+            </Text>
           </Pressable>
         </View>
 
-        <Text style={styles.contactMeta}>Phone: {COMPANY_INFO.phone}</Text>
-        <Text style={styles.contactMeta}>
+        <Text style={[styles.contactMeta, { color: colors.textSecondary }]}>
+          Phone: {COMPANY_INFO.phone}
+        </Text>
+        <Text style={[styles.contactMeta, { color: colors.textSecondary }]}>
           Refunds: {COMPANY_INFO.supportEmail}
         </Text>
       </View>
 
       {/* Callback Inquiry Form */}
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>Request Trip Callback</Text>
+      <View
+        style={[
+          styles.card,
+          { backgroundColor: colors.card, borderColor: colors.line },
+        ]}
+      >
+        <Text style={[styles.cardTitle, { color: colors.ink }]}>
+          Request Trip Callback
+        </Text>
         <TextInput
           value={customerName}
           onChangeText={setCustomerName}
           placeholder="Your name"
-          placeholderTextColor={COLORS.muted}
-          style={styles.input}
+          placeholderTextColor={colors.muted}
+          style={[
+            styles.input,
+            {
+              backgroundColor: colors.background,
+              borderColor: colors.inputBorder,
+              color: colors.ink,
+            },
+          ]}
         />
         <TextInput
           value={routeNote}
           onChangeText={setRouteNote}
           placeholder="Route or stay (e.g. Una to Manali cab)"
-          placeholderTextColor={COLORS.muted}
-          style={styles.input}
+          placeholderTextColor={colors.muted}
+          style={[
+            styles.input,
+            {
+              backgroundColor: colors.background,
+              borderColor: colors.inputBorder,
+              color: colors.ink,
+            },
+          ]}
         />
         <Pressable onPress={handleSubmit}>
           <LinearGradient
@@ -115,34 +166,71 @@ export default function SupportScreen() {
           </LinearGradient>
         </Pressable>
         {submittedNote ? (
-          <Text style={styles.feedbackText}>{submittedNote}</Text>
+          <Text
+            style={[
+              styles.feedbackText,
+              {
+                color: colors.blue,
+                backgroundColor: colors.primaryLight,
+              },
+            ]}
+          >
+            {submittedNote}
+          </Text>
         ) : null}
 
         {inquiries.length > 0 ? (
-          <View style={styles.queueBox}>
-            <Text style={styles.queueHeading}>
+          <View style={[styles.queueBox, { borderTopColor: colors.line }]}>
+            <Text style={[styles.queueHeading, { color: colors.ink }]}>
               Saved Callback Requests ({inquiries.length})
             </Text>
             {inquiries.map((item) => {
               const isPending = item.status === 'Pending Sync';
               return (
-                <View key={item.id} style={styles.queueRow}>
+                <View
+                  key={item.id}
+                  style={[
+                    styles.queueRow,
+                    { backgroundColor: colors.background },
+                  ]}
+                >
                   <View style={styles.queueInfo}>
-                    <Text style={styles.queueName}>{item.customer_name}</Text>
-                    <Text style={styles.queueRoute}>{item.route_note}</Text>
+                    <Text style={[styles.queueName, { color: colors.ink }]}>
+                      {item.customer_name}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.queueRoute,
+                        { color: colors.textSecondary },
+                      ]}
+                    >
+                      {item.route_note}
+                    </Text>
                   </View>
                   <View
                     style={[
                       styles.queueBadge,
-                      isPending ? styles.badgePending : styles.badgeSynced,
+                      isPending
+                        ? {
+                            backgroundColor: colors.goldSoftBg,
+                            borderColor: colors.goldBorder,
+                            borderWidth: 1,
+                          }
+                        : {
+                            backgroundColor: colors.emeraldBg,
+                            borderColor: colors.emeraldBorder,
+                            borderWidth: 1,
+                          },
                     ]}
                   >
                     <Text
                       style={[
                         styles.queueBadgeText,
-                        isPending
-                          ? styles.badgeTextPending
-                          : styles.badgeTextSynced,
+                        {
+                          color: isPending
+                            ? colors.goldDark
+                            : colors.emeraldText,
+                        },
                       ]}
                     >
                       {item.status}
@@ -157,10 +245,21 @@ export default function SupportScreen() {
 
       {/* Refund & Cancellation Policies */}
       {CANCELLATION_RULES.map((section) => (
-        <View key={section.service} style={styles.card}>
-          <Text style={styles.cardTitle}>{section.service} Refund Rules</Text>
+        <View
+          key={section.service}
+          style={[
+            styles.card,
+            { backgroundColor: colors.card, borderColor: colors.line },
+          ]}
+        >
+          <Text style={[styles.cardTitle, { color: colors.ink }]}>
+            {section.service} Refund Rules
+          </Text>
           {section.rules.map((rule) => (
-            <Text key={rule} style={styles.ruleItem}>
+            <Text
+              key={rule}
+              style={[styles.ruleItem, { color: colors.textSecondary }]}
+            >
               • {rule}
             </Text>
           ))}

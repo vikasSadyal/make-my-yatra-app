@@ -10,7 +10,9 @@ import {
   getSavedPackageIds,
   toggleSavedPackageId,
 } from '../../db/offlineStore';
+import { useCustomerAuth } from '../../hooks/useCustomerAuth';
 import { useNetworkStatus } from '../../hooks/useNetworkStatus';
+import { useTheme } from '../../hooks/useTheme';
 import { syncCatalogWithFallback } from '../../services/travelApi';
 
 const CATEGORIES = [
@@ -27,10 +29,14 @@ const CATEGORIES = [
 export default function PackagesScreen() {
   const params = useLocalSearchParams();
   const { isOnline } = useNetworkStatus();
+  const { colors } = useTheme();
+  const { isSignedIn } = useCustomerAuth();
   const [catalog, setCatalog] = useState(() => getCachedCatalog().items);
   const [savedIds, setSavedIds] = useState(() => getSavedPackageIds());
   const [refreshing, setRefreshing] = useState(false);
   const [syncMessage, setSyncMessage] = useState('');
+
+  const visibleSavedIds = isSignedIn ? savedIds : [];
 
   const activeCategory =
     typeof params.category === 'string' &&
@@ -43,6 +49,10 @@ export default function PackagesScreen() {
   };
 
   const handleToggleSave = (id) => {
+    if (!isSignedIn) {
+      router.push('/login');
+      return;
+    }
     setSavedIds(toggleSavedPackageId(id));
   };
 
@@ -60,13 +70,15 @@ export default function PackagesScreen() {
 
   const filteredItems = catalog.filter((item) => {
     if (activeCategory === 'all') return true;
-    if (activeCategory === 'saved') return savedIds.includes(item.id);
+    if (activeCategory === 'saved') return visibleSavedIds.includes(item.id);
     return item.category === activeCategory;
   });
 
   return (
     <ScreenShell refreshing={refreshing} onRefresh={handleRefresh}>
-      <Text style={styles.offersTitle}>Active Website Offers</Text>
+      <Text style={[styles.offersTitle, { color: colors.ink }]}>
+        Active Website Offers
+      </Text>
       <OfferCardsStrip />
 
       {/* Category Filter Chips matching .mmy-tab & .mmy-tab.act */}
@@ -77,10 +89,24 @@ export default function PackagesScreen() {
             <Pressable
               key={category.id}
               onPress={() => selectCategory(category.id)}
-              style={[styles.chip, isSelected && styles.chipActive]}
+              style={[
+                styles.chip,
+                { backgroundColor: colors.card, borderColor: colors.line },
+                isSelected && {
+                  backgroundColor: colors.goldSoftBg,
+                  borderColor: colors.goldBorder,
+                },
+              ]}
             >
               <Text
-                style={[styles.chipText, isSelected && styles.chipTextActive]}
+                style={[
+                  styles.chipText,
+                  { color: colors.muted },
+                  isSelected && {
+                    fontFamily: FONTS.extraBold,
+                    color: colors.goldDark,
+                  },
+                ]}
               >
                 {category.label}
               </Text>
@@ -89,22 +115,23 @@ export default function PackagesScreen() {
         })}
       </View>
 
-      <Text style={styles.summaryText}>
-        {filteredItems.length} options • {savedIds.length} saved
+      <Text style={[styles.summaryText, { color: colors.muted }]}>
+        {filteredItems.length} options • {visibleSavedIds.length} saved
         {syncMessage ? ` • ${syncMessage}` : ' • Pull down to refresh'}
       </Text>
 
       {filteredItems.length === 0 ? (
-        <Text style={styles.emptyText}>
-          No saved packages yet. Tap Save on any cab, hotel, or flight to keep
-          it handy.
+        <Text style={[styles.emptyText, { color: colors.muted }]}>
+          {activeCategory === 'saved' && !isSignedIn
+            ? 'Sign in with your Make My Yatra account to view saved trips and packages.'
+            : 'No saved packages yet. Tap Save on any cab, hotel, or flight to keep it handy.'}
         </Text>
       ) : (
         filteredItems.map((item) => (
           <TravelCard
             key={item.id}
             item={item}
-            isSaved={savedIds.includes(item.id)}
+            isSaved={visibleSavedIds.includes(item.id)}
             onToggleSave={handleToggleSave}
           />
         ))

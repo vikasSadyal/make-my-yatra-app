@@ -19,7 +19,11 @@ import {
 } from '../../data/travelData';
 import { addOfflineBooking, getPackageById } from '../../db/offlineStore';
 import { useCurrency } from '../../hooks/useCurrency';
+import { useCustomerAuth } from '../../hooks/useCustomerAuth';
 import { useNetworkStatus } from '../../hooks/useNetworkStatus';
+import { useTheme } from '../../hooks/useTheme';
+import { useTravelerProfile } from '../../hooks/useTravelerProfile';
+import { notifySuccess, notifyWarning, tapSelection } from '../../utils/haptics';
 
 /**
  * Dynamic route (/package/[id]) to inspect details and book.
@@ -28,6 +32,12 @@ export default function PackageDetailScreen() {
   const { id, customTitle } = useLocalSearchParams();
   const { isOnline } = useNetworkStatus();
   const { formatPrice } = useCurrency();
+  const { colors } = useTheme();
+  const { profile, updateProfile } = useTravelerProfile();
+  const { user, isSignedIn } = useCustomerAuth();
+  const ownerKey = isSignedIn
+    ? user?.username || user?.email || user?.id || ''
+    : '';
   const rawPkg = typeof id === 'string' ? getPackageById(id) : null;
   const pkg = rawPkg
     ? {
@@ -39,8 +49,8 @@ export default function PackageDetailScreen() {
       }
     : null;
 
-  const [travelerName, setTravelerName] = useState('');
-  const [phone, setPhone] = useState('');
+  const [travelerName, setTravelerName] = useState(() => profile.name);
+  const [phone, setPhone] = useState(() => profile.phone);
   const [travelDate, setTravelDate] = useState('22 Dec 2026');
   const [applyPromo, setApplyPromo] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
@@ -60,15 +70,24 @@ export default function PackageDetailScreen() {
     pkg.category === 'flights' ? CANCELLATION_RULES[1] : CANCELLATION_RULES[0];
 
   const handleBook = () => {
+    if (!isSignedIn || !ownerKey) {
+      notifyWarning();
+      setErrorMsg('Please sign in first to save bookings under your account.');
+      router.push('/login');
+      return;
+    }
+
     const cleanName = travelerName.trim();
     const cleanPhone = phone.trim();
     const cleanDate = travelDate.trim();
 
     if (!cleanName || !cleanPhone || !cleanDate) {
+      notifyWarning();
       setErrorMsg('Please enter traveler name, mobile number, and date.');
       return;
     }
 
+    updateProfile({ name: cleanName, phone: cleanPhone });
     addOfflineBooking(
       {
         pkg,
@@ -76,9 +95,11 @@ export default function PackageDetailScreen() {
         phone: cleanPhone,
         travelDate: cleanDate,
         applyPromo,
+        ownerKey,
       },
       isOnline
     );
+    notifySuccess();
 
     router.replace('/trips');
   };
@@ -86,28 +107,53 @@ export default function PackageDetailScreen() {
   return (
     <ScreenShell>
       {/* Package Summary Card */}
-      <View style={styles.card}>
+      <View
+        style={[
+          styles.card,
+          { backgroundColor: colors.card, borderColor: colors.line },
+        ]}
+      >
         <View style={styles.topRow}>
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>{pkg.badge}</Text>
+          <View
+            style={[
+              styles.badge,
+              {
+                backgroundColor: colors.goldSoftBg,
+                borderColor: colors.pillBorder,
+              },
+            ]}
+          >
+            <Text style={[styles.badgeText, { color: colors.goldDark }]}>
+              {pkg.badge}
+            </Text>
           </View>
-          <Text style={styles.price}>{formatPrice(pkg.price)}</Text>
+          <Text style={[styles.price, { color: colors.blue }]}>
+            {formatPrice(pkg.price)}
+          </Text>
         </View>
-        <Text style={styles.title}>{pkg.title}</Text>
-        <Text style={styles.subtitle}>{pkg.subtitle}</Text>
+        <Text style={[styles.title, { color: colors.ink }]}>{pkg.title}</Text>
+        <Text style={[styles.subtitle, { color: colors.muted }]}>
+          {pkg.subtitle}
+        </Text>
         {pkg.category === 'hotels' ? (
           <Pressable
             onPress={() =>
               Linking.openURL(getGoogleMapsUrl(pkg.title, pkg.mapQuery))
             }
-            style={styles.mapButton}
+            style={[
+              styles.mapButton,
+              {
+                backgroundColor: colors.emeraldBg,
+                borderColor: colors.emeraldBorder,
+              },
+            ]}
           >
             <Ionicons
               name="location-outline"
               size={16}
-              color={COLORS.emeraldText}
+              color={colors.emeraldText}
             />
-            <Text style={styles.mapButtonText}>
+            <Text style={[styles.mapButtonText, { color: colors.emeraldText }]}>
               Open Location in Google Maps
             </Text>
           </Pressable>
@@ -115,42 +161,83 @@ export default function PackageDetailScreen() {
       </View>
 
       {/* Booking Form */}
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Traveler Details</Text>
+      <View
+        style={[
+          styles.card,
+          { backgroundColor: colors.card, borderColor: colors.line },
+        ]}
+      >
+        <Text style={[styles.sectionTitle, { color: colors.ink }]}>
+          Traveler Details
+        </Text>
 
         <TextInput
           value={travelerName}
           onChangeText={setTravelerName}
           placeholder="Full name"
-          placeholderTextColor={COLORS.muted}
-          style={styles.input}
+          placeholderTextColor={colors.muted}
+          style={[
+            styles.input,
+            {
+              backgroundColor: colors.background,
+              borderColor: colors.inputBorder,
+              color: colors.ink,
+            },
+          ]}
         />
         <TextInput
           value={phone}
           onChangeText={setPhone}
           placeholder="Mobile number (+91 ...)"
-          placeholderTextColor={COLORS.muted}
+          placeholderTextColor={colors.muted}
           keyboardType="phone-pad"
-          style={styles.input}
+          style={[
+            styles.input,
+            {
+              backgroundColor: colors.background,
+              borderColor: colors.inputBorder,
+              color: colors.ink,
+            },
+          ]}
         />
         <TextInput
           value={travelDate}
           onChangeText={setTravelDate}
           placeholder="Travel / Check-in date"
-          placeholderTextColor={COLORS.muted}
-          style={styles.input}
+          placeholderTextColor={colors.muted}
+          style={[
+            styles.input,
+            {
+              backgroundColor: colors.background,
+              borderColor: colors.inputBorder,
+              color: colors.ink,
+            },
+          ]}
         />
 
         <Pressable
-          onPress={() => setApplyPromo(!applyPromo)}
-          style={[styles.promoToggle, applyPromo && styles.promoToggleActive]}
+          onPress={() => {
+            tapSelection();
+            setApplyPromo(!applyPromo);
+          }}
+          style={[
+            styles.promoToggle,
+            {
+              backgroundColor: colors.background,
+              borderColor: colors.line,
+            },
+            applyPromo && {
+              backgroundColor: colors.goldSoftBg,
+              borderColor: colors.goldBorder,
+            },
+          ]}
         >
           <Ionicons
             name={applyPromo ? 'checkbox' : 'square-outline'}
             size={18}
-            color={applyPromo ? COLORS.goldDark : COLORS.muted}
+            color={applyPromo ? colors.goldDark : colors.muted}
           />
-          <Text style={styles.promoToggleText}>
+          <Text style={[styles.promoToggleText, { color: colors.ink }]}>
             Apply promo code {COMPANY_INFO.promoCode}
           </Text>
         </Pressable>
@@ -164,16 +251,28 @@ export default function PackageDetailScreen() {
             end={{ x: 1, y: 0 }}
             style={styles.ctaButton}
           >
-            <Text style={styles.ctaText}>Confirm Booking</Text>
+            <Text style={styles.ctaText}>
+              {isSignedIn ? 'Confirm Booking' : 'Sign In to Book & Save'}
+            </Text>
           </LinearGradient>
         </Pressable>
       </View>
 
       {/* Cancellation Rules */}
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>{ruleSection.service} Policy</Text>
+      <View
+        style={[
+          styles.card,
+          { backgroundColor: colors.card, borderColor: colors.line },
+        ]}
+      >
+        <Text style={[styles.sectionTitle, { color: colors.ink }]}>
+          {ruleSection.service} Policy
+        </Text>
         {ruleSection.rules.map((rule) => (
-          <Text key={rule} style={styles.ruleText}>
+          <Text
+            key={rule}
+            style={[styles.ruleText, { color: colors.textSecondary }]}
+          >
             • {rule}
           </Text>
         ))}

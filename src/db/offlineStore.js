@@ -3,6 +3,7 @@ import { SAMPLE_BOOKINGS, TRAVEL_CATALOG } from '../data/travelData';
 
 const db = SQLite.openDatabaseSync('makesmyyatra.db');
 const CATALOG_VERSION = 'v3-origin';
+const BOOKINGS_VERSION = 'v2-auth-scoped';
 
 let isInitialized = false;
 
@@ -57,11 +58,19 @@ function ensureInitialized() {
     'SELECT value FROM cached_meta WHERE key = ?',
     ['bookings_json']
   );
+  const existingBookingsVersion = db.getFirstSync(
+    'SELECT value FROM cached_meta WHERE key = ?',
+    ['bookings_version']
+  );
   const demoIds = new Set(['MMY-CAB-4821', 'MMY-HTL-9034', 'MMY-FLT-3107']);
-  if (!existingBookings) {
-    db.runSync('INSERT INTO cached_meta (key, value) VALUES (?, ?)', [
+  if (!existingBookings || existingBookingsVersion?.value !== BOOKINGS_VERSION) {
+    db.runSync('INSERT OR REPLACE INTO cached_meta (key, value) VALUES (?, ?)', [
       'bookings_json',
-      JSON.stringify(SAMPLE_BOOKINGS),
+      JSON.stringify([]),
+    ]);
+    db.runSync('INSERT OR REPLACE INTO cached_meta (key, value) VALUES (?, ?)', [
+      'bookings_version',
+      BOOKINGS_VERSION,
     ]);
   } else {
     try {
@@ -129,14 +138,35 @@ export function refreshCatalogCache(items = TRAVEL_CATALOG) {
 }
 
 /**
- * Reads saved trip vouchers from SQLite so My Trips works offline.
+ * Reads saved trip vouchers from SQLite scoped to the signed-in user.
+ * Returns [] when no customer is signed in so unauthenticated users never see saved trips.
  */
-export function getCachedBookings() {
+export function getCachedBookings(ownerKey) {
+  ensureInitialized();
+  if (!ownerKey) {
+    return [];
+  }
+  const row = db.getFirstSync('SELECT value FROM cached_meta WHERE key = ?', [
+    'bookings_json',
+  ]);
+  const all = row ? JSON.parse(row.value) : SAMPLE_BOOKINGS;
+  return Array.isArray(all)
+    ? all.filter((booking) => booking.ownerKey === ownerKey)
+    : [];
+}
+
+function readAllCachedBookings() {
   ensureInitialized();
   const row = db.getFirstSync('SELECT value FROM cached_meta WHERE key = ?', [
     'bookings_json',
   ]);
-  return row ? JSON.parse(row.value) : SAMPLE_BOOKINGS;
+  if (!row) return [];
+  try {
+    const parsed = JSON.parse(row.value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
 }
 
 const CATEGORY_LABELS = {
@@ -146,14 +176,17 @@ const CATEGORY_LABELS = {
 };
 
 /**
- * Saves a new customer booking locally (Confirmed when online, Pending Sync when offline).
+ * Saves a new customer booking locally scoped to the signed-in account.
  */
 export function addOfflineBooking(
-  { pkg, travelerName, phone, travelDate, applyPromo },
+  { pkg, travelerName, phone, travelDate, applyPromo, ownerKey },
   isOnline
 ) {
   ensureInitialized();
-  const existing = getCachedBookings();
+  if (!ownerKey) {
+    return null;
+  }
+  const existing = readAllCachedBookings();
   const shortId = Date.now().toString().slice(-4);
   const prefix =
     pkg.category === 'hotels'
@@ -164,6 +197,7 @@ export function addOfflineBooking(
 
   const newBooking = {
     id: `MMY-${prefix}-${shortId}`,
+    ownerKey,
     type: CATEGORY_LABELS[pkg.category] || 'Travel Booking',
     title: pkg.title,
     date: travelDate,
@@ -181,6 +215,21 @@ export function addOfflineBooking(
     JSON.stringify(updated),
   ]);
   return newBooking;
+}
+
+/**
+ * Deletes a locally cached booking voucher by ID.
+ */
+export function removeOfflineBooking(bookingId, ownerKey) {
+  ensureInitialized();
+  const updated = readAllCachedBookings().filter(
+    (b) => !(b.id === bookingId && (!ownerKey || b.ownerKey === ownerKey))
+  );
+  db.runSync('INSERT OR REPLACE INTO cached_meta (key, value) VALUES (?, ?)', [
+    'bookings_json',
+    JSON.stringify(updated),
+  ]);
+  return ownerKey ? getCachedBookings(ownerKey) : [];
 }
 
 /**
@@ -225,20 +274,6 @@ export function getInquiries() {
 }
 
 /**
- * Counts queued inquiries and offline bookings waiting for internet to sync.
- */
-export function getPendingInquiryCount() {
-  ensureInitialized();
-  const row = db.getFirstSync(
-    "SELECT COUNT(*) as total FROM callback_inquiries WHERE status = 'Pending Sync'"
-  );
-  const pendingBookings = getCachedBookings().filter(
-    (b) => b.status === 'Pending Sync'
-  ).length;
-  return (row ? row.total : 0) + pendingBookings;
-}
-
-/**
  * Saves a callback inquiry locally as Synced (online) or Pending Sync (offline).
  */
 export function addInquiry(customerName, routeNote, isOnline) {
@@ -260,7 +295,7 @@ export function syncPendingInquiries() {
     "UPDATE callback_inquiries SET status = 'Synced' WHERE status = 'Pending Sync'"
   );
 
-  const bookings = getCachedBookings();
+  const bookings = readAllCachedBookings();
   let updatedBookings = 0;
   const syncedBookings = bookings.map((b) => {
     if (b.status === 'Pending Sync') {
@@ -301,4 +336,113 @@ export function setSelectedCurrency(currencyCode) {
     currencyCode,
   ]);
   return currencyCode;
+}
+
+/**
+ * Reads saved traveler details from SQLite for form auto-fill.
+ */
+export function getTravelerProfile() {
+  ensureInitialized();
+  const row = db.getFirstSync('SELECT value FROM cached_meta WHERE key = ?', [
+    'traveler_profile_json',
+  ]);
+  if (!row) {
+    return { name: '', phone: '', email: '' };
+  }
+  try {
+    const parsed = JSON.parse(row.value);
+    return {
+      name: String(parsed?.name || ''),
+      phone: String(parsed?.phone || ''),
+      email: String(parsed?.email || ''),
+    };
+  } catch {
+    return { name: '', phone: '', email: '' };
+  }
+}
+
+/**
+ * Saves traveler details into SQLite so booking and support forms pre-fill.
+ */
+export function saveTravelerProfile(profile) {
+  ensureInitialized();
+  const current = getTravelerProfile();
+  const next = {
+    name: profile?.name !== undefined ? String(profile.name).trim() : current.name,
+    phone:
+      profile?.phone !== undefined ? String(profile.phone).trim() : current.phone,
+    email:
+      profile?.email !== undefined ? String(profile.email).trim() : current.email,
+  };
+  db.runSync('INSERT OR REPLACE INTO cached_meta (key, value) VALUES (?, ?)', [
+    'traveler_profile_json',
+    JSON.stringify(next),
+  ]);
+  return next;
+}
+
+/**
+ * Reads the persisted theme preference ('light' or 'dark') from SQLite.
+ */
+export function getThemeMode() {
+  ensureInitialized();
+  const row = db.getFirstSync('SELECT value FROM cached_meta WHERE key = ?', [
+    'theme_mode',
+  ]);
+  return row?.value === 'dark' ? 'dark' : 'light';
+}
+
+/**
+ * Persists the selected theme mode ('light' or 'dark') in SQLite.
+ */
+export function setThemeMode(mode) {
+  ensureInitialized();
+  const safeMode = mode === 'dark' ? 'dark' : 'light';
+  db.runSync('INSERT OR REPLACE INTO cached_meta (key, value) VALUES (?, ?)', [
+    'theme_mode',
+    safeMode,
+  ]);
+  return safeMode;
+}
+
+/**
+ * Reads the saved customer auth session (tokens and synced account details) from SQLite.
+ */
+export function getAuthSession() {
+  ensureInitialized();
+  const row = db.getFirstSync('SELECT value FROM cached_meta WHERE key = ?', [
+    'customer_auth_session',
+  ]);
+  if (!row) return null;
+  try {
+    const parsed = JSON.parse(row.value);
+    if (!parsed || !parsed.accessToken) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Persists the customer auth session in SQLite so login survives app restarts offline.
+ */
+export function saveAuthSession(session) {
+  ensureInitialized();
+  if (!session || !session.accessToken) {
+    return clearAuthSession();
+  }
+  db.runSync('INSERT OR REPLACE INTO cached_meta (key, value) VALUES (?, ?)', [
+    'customer_auth_session',
+    JSON.stringify(session),
+  ]);
+  return session;
+}
+
+/**
+ * Removes the saved customer auth session from SQLite on sign out.
+ */
+export function clearAuthSession() {
+  ensureInitialized();
+  db.runSync('DELETE FROM cached_meta WHERE key = ?', ['customer_auth_session']);
+  return null;
 }

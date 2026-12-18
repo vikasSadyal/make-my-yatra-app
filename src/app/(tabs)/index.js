@@ -4,6 +4,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import {
+  Image,
   Linking,
   Modal,
   Pressable,
@@ -14,12 +15,70 @@ import {
 } from 'react-native';
 import { OfferCardsStrip } from '../../components/OfferCardsStrip';
 import { ScreenShell } from '../../components/ScreenShell';
-import { CURRENCIES } from '../../constants/currency';
 import { COLORS, FONTS } from '../../constants/theme';
-import { COMPANY_INFO } from '../../data/travelData';
-import { useCurrency } from '../../hooks/useCurrency';
+import { COMPANY_INFO, TRAVEL_CATALOG } from '../../data/travelData';
+import { useCustomerAuth } from '../../hooks/useCustomerAuth';
 import { useNetworkStatus } from '../../hooks/useNetworkStatus';
+import { useTheme } from '../../hooks/useTheme';
+import { useTravelerProfile } from '../../hooks/useTravelerProfile';
 import { syncCatalogWithFallback } from '../../services/travelApi';
+import { notifySuccess, tapLight } from '../../utils/haptics';
+
+const HERO_MOUNTAINS = require('../../../assets/hero-mountains.jpg');
+
+const SEARCH_SHORTCUTS = [
+  {
+    id: 'sc-manali',
+    title: 'Hotels & Homestays in Manali',
+    subtitle: 'Mountain stays • Pine Valley & Mall Road',
+    icon: 'business-outline',
+    route: { pathname: '/service/[tab]', params: { tab: 'hotels' } },
+  },
+  {
+    id: 'sc-shimla',
+    title: 'Resorts & Cabs in Shimla',
+    subtitle: 'Hill stays & Una/Chandigarh cab routes',
+    icon: 'car-outline',
+    route: { pathname: '/service/[tab]', params: { tab: 'outstation-cabs' } },
+  },
+  {
+    id: 'sc-goa',
+    title: 'Hotels in Goa & Jaipur',
+    subtitle: 'Boutique coastal & heritage stays',
+    icon: 'bed-outline',
+    route: { pathname: '/service/[tab]', params: { tab: 'hotels' } },
+  },
+  {
+    id: 'sc-flights',
+    title: 'Domestic & International Flights',
+    subtitle: 'DEL, IXC, KUU, DXB, IST, LON, NYC',
+    icon: 'airplane-outline',
+    route: { pathname: '/service/[tab]', params: { tab: 'flights' } },
+  },
+];
+
+const ALL_SUGGESTIONS = [
+  ...SEARCH_SHORTCUTS,
+  ...TRAVEL_CATALOG.map((item) => ({
+    id: item.id,
+    title: item.title,
+    subtitle: item.subtitle,
+    searchKey: `${item.title} ${item.subtitle}`.toLowerCase(),
+    icon:
+      item.category === 'flights'
+        ? 'airplane-outline'
+        : item.category === 'hotels'
+          ? 'business-outline'
+          : 'car-outline',
+    route: {
+      pathname: '/package/[id]',
+      params: { id: item.id, customTitle: item.title },
+    },
+  })),
+].map((entry) => ({
+  ...entry,
+  searchKey: entry.searchKey || `${entry.title} ${entry.subtitle}`.toLowerCase(),
+}));
 
 const TOP_TILES = [
   {
@@ -72,7 +131,7 @@ const GRID_TILES = [
     id: 'forex',
     label: 'Forex Card\n& Currency',
     icon: 'cash-outline',
-    action: 'currency',
+    route: '/settings',
   },
   {
     id: 'tours',
@@ -136,7 +195,7 @@ const DRAWER_LINKS = [
     id: 'customer-login',
     label: 'Customer Sign In',
     icon: 'person-circle-outline',
-    route: { pathname: '/portal/[slug]', params: { slug: 'customer-login' } },
+    route: '/login',
   },
   {
     id: 'my-trips',
@@ -156,6 +215,12 @@ const DRAWER_LINKS = [
     icon: 'document-text-outline',
     route: { pathname: '/portal/[slug]', params: { slug: 'refund-policy' } },
   },
+  {
+    id: 'settings',
+    label: 'Settings',
+    icon: 'settings-outline',
+    route: '/settings',
+  },
 ];
 
 /**
@@ -164,12 +229,17 @@ const DRAWER_LINKS = [
  */
 export default function HomeScreen() {
   const { isOnline } = useNetworkStatus();
-  const { currency, updateCurrency } = useCurrency();
+  const { colors } = useTheme();
+  const { profile, updateProfile } = useTravelerProfile();
+  const { user, isSignedIn } = useCustomerAuth();
 
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
-  const [currencyOpen, setCurrencyOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [draftName, setDraftName] = useState(profile.name);
+  const [draftPhone, setDraftPhone] = useState(profile.phone);
+  const [draftEmail, setDraftEmail] = useState(profile.email);
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -177,8 +247,45 @@ export default function HomeScreen() {
     setRefreshing(false);
   };
 
+  const trimmedQuery = searchQuery.trim().toLowerCase();
+  const autocompleteSuggestions = trimmedQuery
+    ? ALL_SUGGESTIONS.filter((entry) =>
+        entry.searchKey.includes(trimmedQuery)
+      ).slice(0, 5)
+    : [];
+
+  const openSuggestion = (route) => {
+    tapLight();
+    setSearchQuery('');
+    router.push(route);
+  };
+
+  const openProfileEditor = () => {
+    tapLight();
+    setDraftName(profile.name);
+    setDraftPhone(profile.phone);
+    setDraftEmail(profile.email);
+    setMenuOpen(false);
+    setProfileOpen(true);
+  };
+
+  const handleSaveProfile = () => {
+    updateProfile({
+      name: draftName,
+      phone: draftPhone,
+      email: draftEmail,
+    });
+    notifySuccess();
+    setProfileOpen(false);
+  };
+
   const handleSearchSubmit = () => {
-    const q = searchQuery.trim().toLowerCase();
+    tapLight();
+    if (autocompleteSuggestions.length > 0) {
+      openSuggestion(autocompleteSuggestions[0].route);
+      return;
+    }
+    const q = trimmedQuery;
     if (q.includes('flight')) {
       router.push({ pathname: '/service/[tab]', params: { tab: 'flights' } });
     } else if (q.includes('cab') || q.includes('taxi')) {
@@ -195,54 +302,53 @@ export default function HomeScreen() {
 
   return (
     <ScreenShell topSafe refreshing={refreshing} onRefresh={handleRefresh}>
-      {/* Top 24x7 Support Strip + Currency + Signal Dot */}
+      {/* Top 24x7 Support Strip + Signal Dot */}
       <View style={styles.supportStrip}>
         <Pressable
           onPress={() => Linking.openURL(`tel:${COMPANY_INFO.phone}`)}
           style={styles.supportLink}
         >
-          <Ionicons name="call-outline" size={13} color={COLORS.emeraldText} />
-          <Text style={styles.supportText}>
+          <Ionicons name="call-outline" size={13} color={colors.emeraldText} />
+          <Text
+            style={[styles.supportText, { color: colors.textSecondary }]}
+            numberOfLines={1}
+          >
             24×7 Traveler Support: {COMPANY_INFO.phone}
           </Text>
         </Pressable>
 
-        <View style={styles.stripRight}>
-          <Pressable
-            onPress={() => setCurrencyOpen(true)}
-            style={styles.currencyChip}
-          >
-            <Text style={styles.currencyText}>{currency}</Text>
-            <Ionicons name="chevron-down" size={11} color={COLORS.ink} />
-          </Pressable>
-          <View
-            style={[
-              styles.signalDot,
-              isOnline ? styles.signalOnline : styles.signalOffline,
-            ]}
-          />
-        </View>
+        <View
+          style={[
+            styles.signalDot,
+            isOnline ? styles.signalOnline : styles.signalOffline,
+          ]}
+        />
       </View>
 
       {/* Mobile Header Row matching makesmyyatra.com */}
       <View style={styles.topBar}>
         <View style={styles.brandRow}>
           <Pressable
-            onPress={() => setMenuOpen(true)}
+            onPress={() => {
+              tapLight();
+              setMenuOpen(true);
+            }}
             style={styles.menuButton}
             accessibilityLabel="Open menu"
           >
-            <Ionicons name="menu" size={26} color={COLORS.ink} />
-            <View style={styles.menuDot} />
+            <Ionicons name="menu" size={26} color={colors.ink} />
+            <View
+              style={[styles.menuDot, { borderColor: colors.surface }]}
+            />
           </Pressable>
           <LinearGradient
-            colors={[COLORS.pillGradStart, COLORS.pillGradEnd]}
+            colors={[colors.pillGradStart, colors.pillGradEnd]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
-            style={styles.mmyPill}
+            style={[styles.mmyPill, { borderColor: colors.pillBorder }]}
           >
             <Text style={styles.mmyEmoji}>⛰️</Text>
-            <Text style={styles.mmyPillText}>MMY</Text>
+            <Text style={[styles.mmyPillText, { color: colors.ink }]}>MMY</Text>
           </LinearGradient>
         </View>
 
@@ -255,35 +361,105 @@ export default function HomeScreen() {
               })
             }
           >
-            <Text style={styles.sathiText}>MMY Sathi</Text>
+            <Text style={[styles.sathiText, { color: colors.blue }]}>
+              MMY Sathi
+            </Text>
           </Pressable>
           <Pressable
             onPress={() => router.push('/trips')}
-            style={styles.tripsPill}
+            style={[styles.tripsPill, { backgroundColor: colors.bizBg }]}
           >
-            <Text style={styles.tripsPillText}>My Trips</Text>
+            <Text style={[styles.tripsPillText, { color: colors.bizText }]}>
+              My Trips
+            </Text>
           </Pressable>
         </View>
       </View>
 
-      {/* Blue-Outlined Search Box */}
-      <View style={styles.searchBar}>
-        <TextInput
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          onSubmitEditing={handleSearchSubmit}
-          placeholder="Explore your next adventure in India..."
-          placeholderTextColor="#8a93a3"
-          returnKeyType="search"
-          style={styles.searchInput}
-        />
-        <Pressable
-          onPress={handleSearchSubmit}
-          style={styles.searchIconBtn}
-          accessibilityLabel="Search travel options"
+      {/* Blue-Outlined Search Box + Instant Autocomplete */}
+      <View style={styles.searchWrap}>
+        <View
+          style={[
+            styles.searchBar,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.searchBorder,
+            },
+          ]}
         >
-          <Ionicons name="search-outline" size={19} color={COLORS.searchIconRing} />
-        </Pressable>
+          <TextInput
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            onSubmitEditing={handleSearchSubmit}
+            placeholder="Explore your next adventure in India..."
+            placeholderTextColor={colors.muted}
+            returnKeyType="search"
+            style={[styles.searchInput, { color: colors.ink }]}
+          />
+          {searchQuery ? (
+            <Pressable
+              onPress={() => setSearchQuery('')}
+              style={styles.clearSearchBtn}
+              accessibilityLabel="Clear search"
+            >
+              <Ionicons name="close-circle" size={18} color={colors.muted} />
+            </Pressable>
+          ) : null}
+          <Pressable
+            onPress={handleSearchSubmit}
+            style={[
+              styles.searchIconBtn,
+              { borderColor: colors.searchIconRing },
+            ]}
+            accessibilityLabel="Search travel options"
+          >
+            <Ionicons
+              name="search-outline"
+              size={19}
+              color={colors.searchIconRing}
+            />
+          </Pressable>
+        </View>
+
+        {autocompleteSuggestions.length > 0 ? (
+          <View
+            style={[
+              styles.autocompleteBox,
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.primaryBorder,
+              },
+            ]}
+          >
+            {autocompleteSuggestions.map((item) => (
+              <Pressable
+                key={item.id}
+                onPress={() => openSuggestion(item.route)}
+                style={[
+                  styles.autocompleteRow,
+                  { borderBottomColor: colors.line },
+                ]}
+              >
+                <Ionicons name={item.icon} size={17} color={colors.blue} />
+                <View style={styles.autocompleteTextWrap}>
+                  <Text
+                    style={[styles.autocompleteTitle, { color: colors.ink }]}
+                    numberOfLines={1}
+                  >
+                    {item.title}
+                  </Text>
+                  <Text
+                    style={[styles.autocompleteSub, { color: colors.muted }]}
+                    numberOfLines={1}
+                  >
+                    {item.subtitle}
+                  </Text>
+                </View>
+                <Ionicons name="arrow-forward" size={14} color={colors.muted} />
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
       </View>
 
       {/* 4 Top Featured Cream-Gold Tiles */}
@@ -291,25 +467,30 @@ export default function HomeScreen() {
         {TOP_TILES.map((tile) => (
           <Pressable
             key={tile.id}
-            onPress={() => router.push(tile.route)}
+            onPress={() => {
+              tapLight();
+              router.push(tile.route);
+            }}
             style={styles.topTileWrap}
           >
             <LinearGradient
-              colors={[COLORS.tileGradStart, COLORS.tileGradEnd]}
+              colors={[colors.tileGradStart, colors.tileGradEnd]}
               start={{ x: 0, y: 0 }}
               end={{ x: 0, y: 1 }}
-              style={styles.topTile}
+              style={[styles.topTile, { borderColor: colors.tileBorder }]}
             >
               {tile.iconSet === 'mci' ? (
                 <MaterialCommunityIcons
                   name={tile.icon}
                   size={28}
-                  color={COLORS.goldDark}
+                  color={colors.goldDark}
                 />
               ) : (
-                <Ionicons name={tile.icon} size={27} color={COLORS.goldDark} />
+                <Ionicons name={tile.icon} size={27} color={colors.goldDark} />
               )}
-              <Text style={styles.topTileLabel}>{tile.label}</Text>
+              <Text style={[styles.topTileLabel, { color: colors.ink }]}>
+                {tile.label}
+              </Text>
             </LinearGradient>
           </Pressable>
         ))}
@@ -317,42 +498,83 @@ export default function HomeScreen() {
 
       {/* 11-Tile Service Grid Container + Bottom Notch */}
       <View style={styles.gridWrapper}>
-        <View style={styles.gridCard}>
+        <View
+          style={[
+            styles.gridCard,
+            { backgroundColor: colors.card, borderColor: colors.line },
+          ]}
+        >
           {GRID_TILES.map((item) => (
             <Pressable
               key={item.id}
               onPress={() => {
-                if (item.action === 'currency') {
-                  setCurrencyOpen(true);
-                  return;
-                }
+                tapLight();
                 router.push(item.route);
               }}
               style={styles.gridCell}
             >
-              <Ionicons name={item.icon} size={23} color={COLORS.goldDark} />
-              <Text style={styles.gridLabel}>{item.label}</Text>
+              <Ionicons name={item.icon} size={23} color={colors.goldDark} />
+              <Text style={[styles.gridLabel, { color: colors.textSecondary }]}>
+                {item.label}
+              </Text>
             </Pressable>
           ))}
         </View>
-        <View style={styles.notch}>
-          <Ionicons name="chevron-up" size={15} color={COLORS.gold} />
+        <View
+          style={[
+            styles.notch,
+            { backgroundColor: colors.card, borderColor: colors.line },
+          ]}
+        >
+          <Ionicons name="chevron-up" size={15} color={colors.gold} />
         </View>
       </View>
 
       {/* Original Offers matching makesmyyatra.com/#offerCards */}
       <View style={styles.offersHeader}>
-        <Text style={styles.offersHeading}>Offers</Text>
+        <Text style={[styles.offersHeading, { color: colors.ink }]}>Offers</Text>
         <Pressable
           onPress={() =>
             router.push({ pathname: '/packages', params: { category: 'all' } })
           }
         >
-          <Text style={styles.viewAllText}>View All</Text>
+          <Text style={[styles.viewAllText, { color: colors.blue }]}>
+            View All
+          </Text>
         </Pressable>
       </View>
 
       <OfferCardsStrip />
+
+      {/* Himachal & North India Visual Banner (cached locally for offline beauty) */}
+      <Pressable
+        onPress={() => {
+          tapLight();
+          router.push({ pathname: '/service/[tab]', params: { tab: 'hotels' } });
+        }}
+      >
+        <View style={styles.heroBanner}>
+          <Image
+            source={HERO_MOUNTAINS}
+            resizeMode="cover"
+            style={StyleSheet.absoluteFillObject}
+          />
+          <LinearGradient
+            colors={['rgba(15, 23, 42, 0.08)', 'rgba(15, 23, 42, 0.78)']}
+            style={styles.heroOverlay}
+          >
+            <View style={styles.heroPill}>
+              <Text style={styles.heroPillText}>HIMACHAL &amp; NORTH INDIA</Text>
+            </View>
+            <Text style={styles.heroTitle}>
+              Manali, Shimla &amp; Hill Route Stays
+            </Text>
+            <Text style={styles.heroSub}>
+              Verified mountain homestays &amp; cabs • Tap to explore
+            </Text>
+          </LinearGradient>
+        </View>
+      </Pressable>
 
       {/* Hamburger Side Menu Modal */}
       <Modal
@@ -362,43 +584,95 @@ export default function HomeScreen() {
         onRequestClose={() => setMenuOpen(false)}
       >
         <View style={styles.modalBackdrop}>
-          <View style={styles.drawerCard}>
+          <View
+            style={[styles.drawerCard, { backgroundColor: colors.surface }]}
+          >
             <View style={styles.drawerHeader}>
               <LinearGradient
-                colors={[COLORS.pillGradStart, COLORS.pillGradEnd]}
+                colors={[colors.pillGradStart, colors.pillGradEnd]}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
-                style={styles.mmyPill}
+                style={[styles.mmyPill, { borderColor: colors.pillBorder }]}
               >
                 <Text style={styles.mmyEmoji}>⛰️</Text>
-                <Text style={styles.mmyPillText}>Makes My Yatra</Text>
+                <Text style={[styles.mmyPillText, { color: colors.ink }]}>
+                  Makes My Yatra
+                </Text>
               </LinearGradient>
               <Pressable
                 onPress={() => setMenuOpen(false)}
                 style={styles.closeBtn}
               >
-                <Ionicons name="close" size={22} color={COLORS.ink} />
+                <Ionicons name="close" size={22} color={colors.ink} />
               </Pressable>
             </View>
+
+            <Pressable
+              onPress={openProfileEditor}
+              style={[
+                styles.profileDrawerCard,
+                {
+                  backgroundColor: colors.primaryLight,
+                  borderColor: colors.primaryBorder,
+                },
+              ]}
+            >
+              <Ionicons
+                name="person-circle"
+                size={28}
+                color={colors.blue}
+              />
+              <View style={styles.profileDrawerText}>
+                <Text
+                  style={[styles.profileDrawerName, { color: colors.ink }]}
+                >
+                  {isSignedIn
+                    ? user?.name || profile.name || 'Signed In Customer'
+                    : profile.name || 'Saved Traveler Profile'}
+                </Text>
+                <Text
+                  style={[
+                    styles.profileDrawerSub,
+                    {
+                      color: isSignedIn
+                        ? colors.emeraldText
+                        : colors.textSecondary,
+                    },
+                  ]}
+                >
+                  {isSignedIn
+                    ? `Signed in • ${user?.email || user?.phone || profile.phone || 'Tap to edit details'}`
+                    : profile.phone
+                      ? `${profile.phone} • Tap to edit`
+                      : 'Save Name & Phone for 1-tap booking'}
+                </Text>
+              </View>
+              <Ionicons name="create-outline" size={16} color={colors.muted} />
+            </Pressable>
 
             {DRAWER_LINKS.map((link) => (
               <Pressable
                 key={link.id}
                 onPress={() => {
+                  tapLight();
                   setMenuOpen(false);
                   if (link.route) {
                     router.push(link.route);
                   }
                 }}
-                style={styles.drawerItem}
+                style={[styles.drawerItem, { borderBottomColor: colors.line }]}
               >
-                <Ionicons name={link.icon} size={20} color={COLORS.blue} />
-                <Text style={styles.drawerLabel}>{link.label}</Text>
+                <Ionicons name={link.icon} size={20} color={colors.blue} />
+                <Text style={[styles.drawerLabel, { color: colors.ink }]}>
+                  {link.id === 'customer-login' && isSignedIn
+                    ? 'Customer Account'
+                    : link.label}
+                </Text>
               </Pressable>
             ))}
 
             <View style={styles.drawerFooter}>
-              <Text style={styles.drawerFooterText}>
+              <Text style={[styles.drawerFooterText, { color: colors.muted }]}>
                 {COMPANY_INFO.headquarters} • {COMPANY_INFO.phone}
               </Text>
             </View>
@@ -410,53 +684,81 @@ export default function HomeScreen() {
         </View>
       </Modal>
 
-      {/* Currency Picker Modal */}
+      {/* Saved Traveler Profile Modal */}
       <Modal
-        visible={currencyOpen}
+        visible={profileOpen}
         transparent
         animationType="fade"
-        onRequestClose={() => setCurrencyOpen(false)}
+        onRequestClose={() => setProfileOpen(false)}
       >
         <View style={styles.currencyBackdrop}>
-          <View style={styles.currencyModal}>
-            <Text style={styles.currencyModalTitle}>Select Currency</Text>
-            {CURRENCIES.map((item) => {
-              const selected = item.code === currency;
-              return (
-                <Pressable
-                  key={item.code}
-                  onPress={() => {
-                    updateCurrency(item.code);
-                    setCurrencyOpen(false);
-                  }}
-                  style={[
-                    styles.currencyOption,
-                    selected && styles.currencyOptionActive,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.currencyOptionText,
-                      selected && styles.currencyOptionTextActive,
-                    ]}
-                  >
-                    {item.label}
-                  </Text>
-                  {selected ? (
-                    <Ionicons
-                      name="checkmark-circle"
-                      size={18}
-                      color={COLORS.blue}
-                    />
-                  ) : null}
-                </Pressable>
-              );
-            })}
+          <View
+            style={[styles.profileModal, { backgroundColor: colors.card }]}
+          >
+            <Text style={[styles.currencyModalTitle, { color: colors.ink }]}>
+              Traveler Profile
+            </Text>
+            <Text style={[styles.profileHelper, { color: colors.muted }]}>
+              Saved locally on your phone to pre-fill booking and callback forms.
+            </Text>
+            <TextInput
+              value={draftName}
+              onChangeText={setDraftName}
+              placeholder="Full Name"
+              placeholderTextColor={colors.muted}
+              style={[
+                styles.profileInput,
+                {
+                  color: colors.ink,
+                  backgroundColor: colors.background,
+                  borderColor: colors.inputBorder,
+                },
+              ]}
+            />
+            <TextInput
+              value={draftPhone}
+              onChangeText={setDraftPhone}
+              placeholder="Mobile Number (+91 ...)"
+              placeholderTextColor={colors.muted}
+              keyboardType="phone-pad"
+              style={[
+                styles.profileInput,
+                {
+                  color: colors.ink,
+                  backgroundColor: colors.background,
+                  borderColor: colors.inputBorder,
+                },
+              ]}
+            />
+            <TextInput
+              value={draftEmail}
+              onChangeText={setDraftEmail}
+              placeholder="Email Address (optional)"
+              placeholderTextColor={colors.muted}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              style={[
+                styles.profileInput,
+                {
+                  color: colors.ink,
+                  backgroundColor: colors.background,
+                  borderColor: colors.inputBorder,
+                },
+              ]}
+            />
             <Pressable
-              onPress={() => setCurrencyOpen(false)}
+              onPress={handleSaveProfile}
+              style={[styles.saveProfileBtn, { backgroundColor: colors.blue }]}
+            >
+              <Text style={styles.saveProfileBtnText}>Save Profile</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setProfileOpen(false)}
               style={styles.currencyCancel}
             >
-              <Text style={styles.currencyCancelText}>Close</Text>
+              <Text style={[styles.currencyCancelText, { color: colors.muted }]}>
+                Cancel
+              </Text>
             </Pressable>
           </View>
         </View>
@@ -733,9 +1035,14 @@ const styles = StyleSheet.create({
     borderBottomColor: '#f1f5f9',
   },
   drawerLabel: {
+    flex: 1,
     fontFamily: FONTS.bold,
     fontSize: 14.5,
     color: COLORS.ink,
+  },
+  themeActionText: {
+    fontFamily: FONTS.extraBold,
+    fontSize: 12,
   },
   drawerFooter: {
     marginTop: 'auto',
@@ -799,5 +1106,138 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.bold,
     fontSize: 13.5,
     color: COLORS.muted,
+  },
+  searchWrap: {
+    gap: 6,
+  },
+  clearSearchBtn: {
+    padding: 4,
+  },
+  autocompleteBox: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#cfe2fb',
+    overflow: 'hidden',
+  },
+  autocompleteRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+  },
+  autocompleteTextWrap: {
+    flex: 1,
+    gap: 1,
+  },
+  autocompleteTitle: {
+    fontFamily: FONTS.bold,
+    fontSize: 13,
+    color: COLORS.ink,
+  },
+  autocompleteSub: {
+    fontFamily: FONTS.medium,
+    fontSize: 11,
+    color: COLORS.muted,
+  },
+  heroBanner: {
+    height: 146,
+    borderRadius: 18,
+    overflow: 'hidden',
+  },
+  heroOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    padding: 16,
+    gap: 4,
+  },
+  heroPill: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(245, 197, 66, 0.92)',
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+    marginBottom: 2,
+  },
+  heroPillText: {
+    fontFamily: FONTS.extraBold,
+    fontSize: 9.5,
+    color: '#1b1d22',
+    letterSpacing: 0.4,
+  },
+  heroTitle: {
+    fontFamily: FONTS.extraBold,
+    fontSize: 17,
+    color: '#FFFFFF',
+  },
+  heroSub: {
+    fontFamily: FONTS.medium,
+    fontSize: 12,
+    color: '#e2e8f0',
+  },
+  profileDrawerCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: COLORS.primaryLight,
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: '#cfe2fb',
+  },
+  profileDrawerText: {
+    flex: 1,
+    gap: 1,
+  },
+  profileDrawerName: {
+    fontFamily: FONTS.extraBold,
+    fontSize: 13.5,
+    color: COLORS.ink,
+  },
+  profileDrawerSub: {
+    fontFamily: FONTS.medium,
+    fontSize: 11,
+    color: COLORS.textSecondary,
+  },
+  profileModal: {
+    width: '100%',
+    maxWidth: 340,
+    backgroundColor: COLORS.surface,
+    borderRadius: 20,
+    padding: 18,
+    gap: 10,
+  },
+  profileHelper: {
+    fontFamily: FONTS.medium,
+    fontSize: 12,
+    color: COLORS.muted,
+    lineHeight: 17,
+  },
+  profileInput: {
+    borderWidth: 1,
+    borderColor: COLORS.inputBorder,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontFamily: FONTS.medium,
+    fontSize: 14,
+    color: COLORS.ink,
+    backgroundColor: COLORS.background,
+  },
+  saveProfileBtn: {
+    marginTop: 4,
+    backgroundColor: COLORS.blue,
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  saveProfileBtnText: {
+    fontFamily: FONTS.bold,
+    fontSize: 14,
+    color: '#FFFFFF',
   },
 });

@@ -4,6 +4,8 @@ import { router, Tabs } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, FONTS } from '../../constants/theme';
+import { useTheme } from '../../hooks/useTheme';
+import { tapSelection } from '../../utils/haptics';
 
 const NAV_TABS = [
   { key: 'index', label: 'Home', icon: 'home-outline' },
@@ -20,6 +22,7 @@ function WebsiteFloatingBar({ state }) {
   const activeRoute = state.routes[state.index]?.name;
 
   const handleTabPress = (tabKey) => {
+    tapSelection();
     if (tabKey === 'cabs') {
       router.push({
         pathname: '/service/[tab]',
@@ -71,7 +74,12 @@ function WebsiteFloatingBar({ state }) {
       </View>
 
       {/* Right Circular Help MMY FAB */}
-      <Pressable onPress={() => router.navigate('/support')}>
+      <Pressable
+        onPress={() => {
+          tapSelection();
+          router.navigate('/support');
+        }}
+      >
         <LinearGradient
           colors={['#2b4a8a', '#0e1b3d']}
           start={{ x: 0.2, y: 0.2 }}
@@ -93,18 +101,20 @@ function WebsiteFloatingBar({ state }) {
  * Bottom tab navigator with website-matched floating bar and clean sub-screen headers.
  */
 export default function TabLayout() {
+  const { colors } = useTheme();
   return (
     <Tabs
       tabBar={(props) => <WebsiteFloatingBar {...props} />}
       screenOptions={{
-        headerStyle: { backgroundColor: COLORS.surface },
+        headerStyle: { backgroundColor: colors.surface },
         headerShadowVisible: false,
-        headerTintColor: COLORS.ink,
+        headerTintColor: colors.ink,
         headerTitleStyle: {
           fontFamily: FONTS.extraBold,
           fontSize: 18,
-          color: COLORS.ink,
+          color: colors.ink,
         },
+        sceneStyle: { backgroundColor: colors.surface },
       }}
     >
       <Tabs.Screen name="index" options={{ headerShown: false }} />

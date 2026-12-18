@@ -1,17 +1,21 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { COLORS, FONTS, SPACING } from '../constants/theme';
+import { FONTS, SPACING } from '../constants/theme';
 import { getGoogleMapsUrl } from '../data/travelData';
 import { useCurrency } from '../hooks/useCurrency';
+import { useTheme } from '../hooks/useTheme';
+import { tapLight, tapSelection } from '../utils/haptics';
 
 /**
  * Reusable card styled like makesmyyatra.com cards; tapping opens /package/[id].
  */
 export function TravelCard({ item, isSaved, onToggleSave }) {
   const { formatPrice } = useCurrency();
+  const { colors } = useTheme();
 
   const openDetail = () => {
+    tapLight();
     router.push({
       pathname: '/package/[id]',
       params: { id: item.id, customTitle: item.title },
@@ -19,36 +23,68 @@ export function TravelCard({ item, isSaved, onToggleSave }) {
   };
 
   return (
-    <Pressable onPress={openDetail} style={styles.card}>
+    <Pressable
+      onPress={openDetail}
+      style={[
+        styles.card,
+        { backgroundColor: colors.card, borderColor: colors.line },
+      ]}
+    >
       <View style={styles.topRow}>
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>{item.badge}</Text>
+        <View
+          style={[
+            styles.badge,
+            {
+              backgroundColor: colors.goldSoftBg,
+              borderColor: colors.pillBorder,
+            },
+          ]}
+        >
+          <Text style={[styles.badgeText, { color: colors.goldDark }]}>
+            {item.badge}
+          </Text>
         </View>
-        <Text style={styles.price}>{formatPrice(item.price)}</Text>
+        <Text style={[styles.price, { color: colors.blue }]}>
+          {formatPrice(item.price)}
+        </Text>
       </View>
 
-      <Text style={styles.title}>{item.title}</Text>
-      <Text style={styles.subtitle}>{item.subtitle}</Text>
+      <Text style={[styles.title, { color: colors.ink }]}>{item.title}</Text>
+      <Text style={[styles.subtitle, { color: colors.muted }]}>
+        {item.subtitle}
+      </Text>
 
       {item.category === 'hotels' ? (
         <Pressable
           onPress={(event) => {
             event.stopPropagation();
+            tapLight();
             Linking.openURL(getGoogleMapsUrl(item.title, item.mapQuery));
           }}
-          style={styles.mapButton}
+          style={[
+            styles.mapButton,
+            {
+              backgroundColor: colors.emeraldBg,
+              borderColor: colors.emeraldBorder,
+            },
+          ]}
         >
           <Ionicons
             name="location-outline"
             size={15}
-            color={COLORS.emeraldText}
+            color={colors.emeraldText}
           />
-          <Text style={styles.mapButtonText}>View on Google Maps</Text>
+          <Text style={[styles.mapButtonText, { color: colors.emeraldText }]}>
+            View on Google Maps
+          </Text>
         </Pressable>
       ) : null}
 
-      <View style={styles.footerRow}>
-        <Text style={styles.offlineHint} numberOfLines={2}>
+      <View style={[styles.footerRow, { borderTopColor: colors.line }]}>
+        <Text
+          style={[styles.offlineHint, { color: colors.muted }]}
+          numberOfLines={2}
+        >
           {item.offlineNote}
         </Text>
         <View style={styles.actionsRow}>
@@ -56,16 +92,28 @@ export function TravelCard({ item, isSaved, onToggleSave }) {
             <Pressable
               onPress={(event) => {
                 event.stopPropagation();
+                tapSelection();
                 onToggleSave(item.id);
               }}
-              style={[styles.saveButton, isSaved && styles.saveButtonActive]}
+              style={[
+                styles.saveButton,
+                { borderColor: colors.blue },
+                isSaved && { backgroundColor: colors.blue },
+              ]}
             >
-              <Text style={[styles.saveText, isSaved && styles.saveTextActive]}>
+              <Text
+                style={[
+                  styles.saveText,
+                  { color: isSaved ? '#FFFFFF' : colors.blue },
+                ]}
+              >
                 {isSaved ? 'Saved' : 'Save'}
               </Text>
             </Pressable>
           ) : null}
-          <Text style={styles.bookLink}>Book →</Text>
+          <Text style={[styles.bookLink, { color: colors.goldDark }]}>
+            Book →
+          </Text>
         </View>
       </View>
     </Pressable>
@@ -74,12 +122,10 @@ export function TravelCard({ item, isSaved, onToggleSave }) {
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: COLORS.surface,
     borderRadius: SPACING.cardRadius,
     padding: 16,
     marginBottom: 2,
     borderWidth: 1,
-    borderColor: COLORS.line,
     shadowColor: '#1f2d3d',
     shadowOpacity: 0.06,
     shadowRadius: 10,
@@ -93,9 +139,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   badge: {
-    backgroundColor: COLORS.goldSoftBg,
     borderWidth: 1,
-    borderColor: COLORS.pillBorder,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,
@@ -103,22 +147,18 @@ const styles = StyleSheet.create({
   badgeText: {
     fontFamily: FONTS.bold,
     fontSize: 11,
-    color: COLORS.goldDark,
   },
   price: {
     fontFamily: FONTS.extraBold,
     fontSize: 16,
-    color: COLORS.blue,
   },
   title: {
     fontFamily: FONTS.bold,
     fontSize: 16,
-    color: COLORS.ink,
   },
   subtitle: {
     fontFamily: FONTS.regular,
     fontSize: 13,
-    color: COLORS.muted,
     marginTop: 4,
     lineHeight: 19,
   },
@@ -131,20 +171,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 10,
-    backgroundColor: COLORS.emeraldBg,
     borderWidth: 1,
-    borderColor: COLORS.emeraldBorder,
   },
   mapButtonText: {
     fontFamily: FONTS.bold,
     fontSize: 12,
-    color: COLORS.emeraldText,
   },
   footerRow: {
     marginTop: 12,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: COLORS.line,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -154,7 +190,6 @@ const styles = StyleSheet.create({
     flex: 1,
     fontFamily: FONTS.medium,
     fontSize: 11.5,
-    color: COLORS.muted,
   },
   actionsRow: {
     flexDirection: 'row',
@@ -166,22 +201,13 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: COLORS.blue,
-  },
-  saveButtonActive: {
-    backgroundColor: COLORS.blue,
   },
   saveText: {
     fontFamily: FONTS.bold,
     fontSize: 12,
-    color: COLORS.blue,
-  },
-  saveTextActive: {
-    color: '#FFFFFF',
   },
   bookLink: {
     fontFamily: FONTS.extraBold,
     fontSize: 12,
-    color: COLORS.goldDark,
   },
 });

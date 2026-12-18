@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import NetInfo from '@react-native-community/netinfo';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LiveWebsiteView } from '../../components/LiveWebsiteView';
@@ -18,7 +18,9 @@ import {
   getSavedPackageIds,
   toggleSavedPackageId,
 } from '../../db/offlineStore';
+import { useCustomerAuth } from '../../hooks/useCustomerAuth';
 import { useNetworkStatus } from '../../hooks/useNetworkStatus';
+import { useTheme } from '../../hooks/useTheme';
 
 const SERVICE_CONFIG = {
   flights: {
@@ -26,7 +28,6 @@ const SERVICE_CONFIG = {
     category: 'flights',
     liveUrl: 'https://makesmyyatra.com/flights/',
     loadingBg: '#EAE8F8',
-    loadingText: 'Loading live flight search…',
     description:
       'Domestic & international flights connecting metros, hills & global cities.',
   },
@@ -35,7 +36,6 @@ const SERVICE_CONFIG = {
     category: 'hotels',
     liveUrl: 'https://makesmyyatra.com/hotels/',
     loadingBg: COLORS.surface,
-    loadingText: 'Loading live hotels…',
     description:
       'Book verified hotels, resorts, heritage stays and budget homestays across India.',
   },
@@ -44,7 +44,6 @@ const SERVICE_CONFIG = {
     category: 'hotels',
     liveUrl: 'https://makesmyyatra.com/hotels/?property_type=Homestay',
     loadingBg: COLORS.surface,
-    loadingText: 'Loading villas & homestays…',
     description:
       'Explore private villas, cozy homestays and scenic retreats across India.',
   },
@@ -53,7 +52,6 @@ const SERVICE_CONFIG = {
     category: 'hotels',
     liveUrl: 'https://makesmyyatra.com/hotels/',
     loadingBg: COLORS.surface,
-    loadingText: 'Loading hourly stays…',
     description:
       'Short-duration transit stays and hourly rooms near airports & stations.',
   },
@@ -63,7 +61,6 @@ const SERVICE_CONFIG = {
     tripType: 'ONE_WAY',
     liveUrl: 'https://makesmyyatra.com/cabs/',
     loadingBg: COLORS.surface,
-    loadingText: 'Loading live cab booking…',
     description: 'Reliable one-way and round-trip intercity & hill cabs.',
   },
   'airport-cabs': {
@@ -72,7 +69,6 @@ const SERVICE_CONFIG = {
     tripType: 'AIRPORT',
     liveUrl: 'https://makesmyyatra.com/cabs/',
     loadingBg: COLORS.surface,
-    loadingText: 'Loading airport cabs…',
     description: 'Airport transfers & hourly city rental packages.',
   },
   packages: {
@@ -81,7 +77,6 @@ const SERVICE_CONFIG = {
     liveUrl: 'https://makesmyyatra.com/',
     mobileTabKey: 'packages',
     loadingBg: COLORS.surface,
-    loadingText: 'Loading holiday packages…',
     description:
       'Explore curated holiday packages, sightseeing tours & custom trips.',
   },
@@ -91,7 +86,6 @@ const SERVICE_CONFIG = {
     liveUrl: 'https://makesmyyatra.com/',
     mobileTabKey: 'trains',
     loadingBg: COLORS.surface,
-    loadingText: 'Loading train options…',
     description:
       'Train reservations and railway connectivity across India, including toy trains.',
   },
@@ -101,7 +95,6 @@ const SERVICE_CONFIG = {
     liveUrl: 'https://makesmyyatra.com/',
     mobileTabKey: 'tours',
     loadingBg: COLORS.surface,
-    loadingText: 'Loading tours & attractions…',
     description: 'Sightseeing tours, adventure activities & popular attractions.',
   },
   getaways: {
@@ -110,7 +103,6 @@ const SERVICE_CONFIG = {
     liveUrl: 'https://makesmyyatra.com/',
     mobileTabKey: 'getaways',
     loadingBg: COLORS.surface,
-    loadingText: 'Loading nearby getaways…',
     description: 'Plan weekend retreats and scenic escapes across India.',
   },
   gifts: {
@@ -118,7 +110,6 @@ const SERVICE_CONFIG = {
     category: 'all',
     liveUrl: 'https://makesmyyatra.com/',
     loadingBg: COLORS.surface,
-    loadingText: 'Loading gift offers…',
     description: 'Share travel gift cards and promo deals like WELCOME10.',
   },
   forex: {
@@ -126,7 +117,6 @@ const SERVICE_CONFIG = {
     category: 'all',
     liveUrl: 'https://makesmyyatra.com/',
     loadingBg: COLORS.surface,
-    loadingText: 'Loading currency options…',
     description: 'Check travel currency rates and international trip packages.',
   },
   insurance: {
@@ -134,7 +124,6 @@ const SERVICE_CONFIG = {
     category: 'all',
     liveUrl: 'https://makesmyyatra.com/support-request/',
     loadingBg: COLORS.surface,
-    loadingText: 'Loading travel protection…',
     description: 'Protect domestic and international trips with 24×7 support.',
   },
 };
@@ -146,11 +135,14 @@ const SERVICE_CONFIG = {
 export default function ServiceScreen() {
   const { tab } = useLocalSearchParams();
   const { isOnline } = useNetworkStatus();
+  const { isDark, colors } = useTheme();
+  const { isSignedIn } = useCustomerAuth();
   const key = typeof tab === 'string' && SERVICE_CONFIG[tab] ? tab : 'packages';
   const cfg = SERVICE_CONFIG[key];
 
   const [catalog] = useState(() => getCachedCatalog().items);
   const [savedIds, setSavedIds] = useState(() => getSavedPackageIds());
+  const visibleSavedIds = isSignedIn ? savedIds : [];
   const [searchTerm, setSearchTerm] = useState('');
   const [flightRegion, setFlightRegion] = useState('all');
   const [originCity, setOriginCity] = useState('Chandigarh, India');
@@ -194,12 +186,14 @@ export default function ServiceScreen() {
     }
 
     return (
-      <SafeAreaView style={styles.liveContainer} edges={['left', 'right', 'bottom']}>
+      <SafeAreaView
+        style={[styles.liveContainer, { backgroundColor: colors.surface }]}
+        edges={['left', 'right', 'bottom']}
+      >
         <Stack.Screen options={{ title: cfg.title }} />
         <LiveWebsiteView
           url={cfg.liveUrl}
-          loadingText={cfg.loadingText}
-          loadingBg={cfg.loadingBg}
+          loadingBg={isDark ? colors.surface : cfg.loadingBg}
           extraInjectedJs={extraJs}
           onErrorFallback={() => setLiveFailed(true)}
         />
@@ -208,6 +202,10 @@ export default function ServiceScreen() {
   }
 
   const handleToggleSave = (id) => {
+    if (!isSignedIn) {
+      router.push('/login');
+      return;
+    }
     setSavedIds(toggleSavedPackageId(id));
   };
 
@@ -293,7 +291,7 @@ export default function ServiceScreen() {
         />
       )}
 
-      <Text style={styles.sectionHeading}>
+      <Text style={[styles.sectionHeading, { color: colors.ink }]}>
         {key === 'flights'
           ? `Popular destinations from ${shortOrigin} (${matchingItems.length})`
           : `Available ${cfg.title} (${matchingItems.length})`}
@@ -311,12 +309,23 @@ export default function ServiceScreen() {
               <Pressable
                 key={opt.id}
                 onPress={() => setFlightRegion(opt.id)}
-                style={[styles.regionChip, active && styles.regionChipActive]}
+                style={[
+                  styles.regionChip,
+                  { backgroundColor: colors.card, borderColor: colors.line },
+                  active && {
+                    backgroundColor: colors.goldSoftBg,
+                    borderColor: colors.goldBorder,
+                  },
+                ]}
               >
                 <Text
                   style={[
                     styles.regionText,
-                    active && styles.regionTextActive,
+                    { color: colors.muted },
+                    active && {
+                      fontFamily: FONTS.extraBold,
+                      color: colors.goldDark,
+                    },
                   ]}
                 >
                   {opt.label}
@@ -328,7 +337,7 @@ export default function ServiceScreen() {
       ) : null}
 
       {matchingItems.length === 0 ? (
-        <Text style={styles.emptyText}>
+        <Text style={[styles.emptyText, { color: colors.muted }]}>
           No saved matches for &quot;{searchTerm}&quot;.
         </Text>
       ) : (
@@ -336,7 +345,7 @@ export default function ServiceScreen() {
           <TravelCard
             key={item.id}
             item={item}
-            isSaved={savedIds.includes(item.id)}
+            isSaved={visibleSavedIds.includes(item.id)}
             onToggleSave={handleToggleSave}
           />
         ))

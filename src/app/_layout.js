@@ -1,24 +1,24 @@
 import { useEffect } from 'react';
-import {
-  PlusJakartaSans_400Regular,
-  PlusJakartaSans_500Medium,
-  PlusJakartaSans_600SemiBold,
-  PlusJakartaSans_700Bold,
-  PlusJakartaSans_800ExtraBold,
-  useFonts,
-} from '@expo-google-fonts/plus-jakarta-sans';
+import { PlusJakartaSans_400Regular } from '@expo-google-fonts/plus-jakarta-sans/400Regular';
+import { PlusJakartaSans_500Medium } from '@expo-google-fonts/plus-jakarta-sans/500Medium';
+import { PlusJakartaSans_600SemiBold } from '@expo-google-fonts/plus-jakarta-sans/600SemiBold';
+import { PlusJakartaSans_700Bold } from '@expo-google-fonts/plus-jakarta-sans/700Bold';
+import { PlusJakartaSans_800ExtraBold } from '@expo-google-fonts/plus-jakarta-sans/800ExtraBold';
+import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { COLORS, FONTS } from '../constants/theme';
+import { FONTS } from '../constants/theme';
+import { useTheme } from '../hooks/useTheme';
 
 SplashScreen.preventAutoHideAsync();
 
 /**
- * Root layout loading Plus Jakarta Sans and configuring Stack screens.
+ * Root layout loading Plus Jakarta Sans, theme colors, and configuring Stack screens.
  */
 export default function RootLayout() {
+  const { isDark, colors } = useTheme();
   const [fontsLoaded, fontError] = useFonts({
     PlusJakartaSans_400Regular,
     PlusJakartaSans_500Medium,
@@ -39,17 +39,18 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <StatusBar style="dark" />
+      <StatusBar style={isDark ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
-          headerStyle: { backgroundColor: COLORS.surface },
+          headerStyle: { backgroundColor: colors.surface },
           headerShadowVisible: false,
-          headerTintColor: COLORS.ink,
+          headerTintColor: colors.ink,
           headerTitleStyle: {
             fontFamily: FONTS.extraBold,
             fontSize: 17,
-            color: COLORS.ink,
+            color: colors.ink,
           },
+          contentStyle: { backgroundColor: colors.surface },
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -65,6 +66,8 @@ export default function RootLayout() {
           name="service/[tab]"
           options={{ title: 'Makes My Yatra' }}
         />
+        <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+        <Stack.Screen name="login" options={{ title: 'Customer Account' }} />
       </Stack>
     </SafeAreaProvider>
   );
